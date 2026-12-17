@@ -59,20 +59,24 @@ If live packet capture cannot be started, the application detects the problem an
 
 <table>
   <tr>
-    <td width="50%"><img src="images/netwatch1.png" width="410" alt="Live Dashboard with total, TCP, UDP and ICMP packet counts, live data badge and alerts"></td>
-    <td width="50%"><img src="images/netwatch2.png" width="410" alt="Traffic History with time range buttons, protocol totals, transferred data and traffic-over-time chart"></td>
+    <td width="50%"><img src="images/domains.png" width="410" alt="Domains page with time range buttons, device and domain filters, summary cards and the top domains table with DNS, TLS and HTTP badges"></td>
+    <td width="50%"><img src="images/devices.png" width="410" alt="Network Devices page listing devices with name, manufacturer, IP and MAC address, status, packet count and top domains"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>🌐 Domains</b> — which domains devices connect to, detected via DNS, TLS and HTTP</td>
+    <td align="center"><b>🖥️ Network Devices</b> — device names, manufacturers and top domains</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="images/dashboard.png" width="410" alt="Live Dashboard with packet counters, live data badge, a port scan alert and top source IPs"></td>
+    <td width="50%"><img src="images/history.png" width="410" alt="Traffic History with protocol totals, transferred data and a per-minute traffic chart"></td>
   </tr>
   <tr>
     <td align="center"><b>📡 Live Dashboard</b> — real-time packet counts, data mode and security alerts</td>
     <td align="center"><b>🕒 Traffic History</b> — per-minute traffic chart and protocol totals</td>
   </tr>
-  <tr>
-    <td colspan="2" align="center"><img src="images/netwatch3.png" width="410" alt="Data Export page with packet CSV, alert CSV, PCAP download and database cleanup cards"></td>
-  </tr>
-  <tr>
-    <td colspan="2" align="center"><b>📤 Data Export</b> — CSV and PCAP downloads and database cleanup</td>
-  </tr>
 </table>
+
+<sub>Screenshots use demo data: the devices, domains and traffic shown are fictional.</sub>
 
 ---
 
