@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>NetWatch - Domains</title>
+
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='style.css') }}"
+    >
+</head>
+
+<body>
+
+    <div class="container">
+
+        <!-- Sayfa başlığı -->
+        <div class="page-header">
+
+            <div>
+                <h1>NetWatch</h1>
+
+                <p class="subtitle">
+                    Domains Visited by Devices
+                </p>
+            </div>
+
+            {% set active_page = "domains" %}
+            {% include "_navigation.html" %}
+
+        </div>
+
+        <!-- Zaman aralığı seçimi -->
+        <div class="history-toolbar">
+
+            <div class="time-range-buttons">
+
+                <button
+                    type="button"
+                    class="time-range-button"
+                    data-minutes="60"
+                >
+                    Last 1 Hour
+                </button>
+
+                <button
+                    type="button"
+                    class="time-range-button is-active"
+                    data-minutes="1440"
+                >
+                    Last 24 Hours
+                </button>
+
+                <button
+                    type="button"
+                    class="time-range-button"
+                    data-minutes="10080"
+                >
+                    Last 7 Days
+                </button>
+
+                <button
+                    type="button"
+                    class="time-range-button"
+                    data-minutes="43200"
+                >
+                    Last 30 Days
+                </button>
+
+            </div>
+
+            <div
+                id="domains-status"
+                class="history-status"
+            >
+                Loading domains...
+            </div>
+
+        </div>
+
+        <!-- Filtreler -->
+        <div class="search-panel">
+
+            <h2>Filters</h2>
+
+            <form id="domain-filter-form">
+
+                <div class="search-grid">
+
+                    <!-- Cihaz -->
+                    <div class="form-group">
+
+                        <label for="device-filter">
+                            Device
+                        </label>
+
+                        <select
+                            id="device-filter"
+                            name="device_ip"
+                        >
+                            <option value="">
+                                All Devices
+                            </option>
+                        </select>
+
+                    </div>
+
+                    <!-- Alan adı arama -->
+                    <div class="form-group">
+
+                        <label for="domain-search">
+                            Domain Contains
+                        </label>
+
+                        <input
+                            id="domain-search"
+                            name="search"
+                            type="text"
+                            maxlength="253"
+                            placeholder="Example: youtube"
+                        >
+
+                    </div>
+
+                </div>
+
+                <!-- Form düğmeleri -->
+                <div class="form-actions">
+
+                    <button
+                        type="submit"
+                        class="primary-button"
+                    >
+                        Apply Filters
+                    </button>
+
+                    <button
+                        type="button"
+                        class="secondary-button"
+                        id="clear-filters"
+                    >
+                        Clear Filters
+                    </button>
+
+                </div>
+
+            </form>
+
+        </div>
+
+        <!-- Özet kartları -->
+        <div class="cards">
+
+            <div class="card">
+                <h3>Unique Domains</h3>
+
+                <p id="unique-domains">
+                    0
+                </p>
+            </div>
+
+            <div class="card">
+                <h3>Active Devices</h3>
+
+                <p id="active-devices">
+                    0
+                </p>
+            </div>
+
+            <div class="card">
+                <h3>Lookups and Connections</h3>
+
+                <p id="total-hits">
+                    0
+                </p>
+            </div>
+
+        </div>
+
+        <!-- En çok ziyaret edilen alan adları -->
+        <div class="top-sources-box">
+
+            <h2>Top Domains</h2>
+
+            <p class="section-description">
+                Domains ordered by the number of DNS lookups and
+                HTTPS / HTTP connections in the selected period.
+            </p>
+
+            <div class="table-wrapper">
+
+                <table class="stats-table">
+
+                    <thead>
+                        <tr>
+                            <th>Domain</th>
+                            <th>Hits</th>
+                            <th>Devices</th>
+                            <th>Detected Via</th>
+                            <th>Last Seen</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="top-domains-body">
+
+                        <tr>
+                            <td colspan="5">
+                                Loading domains...
+                            </td>
+                        </tr>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </div>
+
+        <!-- Cihaz bazlı etkinlik -->
+        <div class="top-sources-box">
+
+            <h2>Device Activity</h2>
+
+            <p class="section-description">
+                Which device connected to which domain, most
+                recent first.
+            </p>
+
+            <div class="table-wrapper">
+
+                <table class="stats-table">
+
+                    <thead>
+                        <tr>
+                            <th>Device</th>
+                            <th>Domain</th>
+                            <th>Hits</th>
+                            <th>Detected Via</th>
+                            <th>Last Seen</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="device-activity-body">
+
+                        <tr>
+                            <td colspan="5">
+                                Loading device activity...
+                            </td>
+                        </tr>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </div>
+
+        <!-- Bilgilendirme alanı -->
+        <div class="device-information-box">
+
+            <h2>How Domain Detection Works</h2>
+
+            <p>
+                NetWatch reads domain names that are sent without
+                encryption: DNS lookups, the server name (SNI) at
+                the start of HTTPS connections, and the Host header
+                of plain HTTP requests. Page contents and full URLs
+                are never read. Domains are not visible when a device
+                uses DNS over HTTPS, Encrypted Client Hello (ECH), or
+                QUIC (HTTP/3) connections.
+            </p>
+
+        </div>
+
+    </div>
+
+    <script>
+
+        /*
+         * Seçili zaman aralığı (dakika).
+         */
+        let selectedMinutes = 1440;
+
+
+        /*
+         * Yeni tablo hücresi oluşturur.
+         */
+        function createCell(value) {
+
+            const cell = document.createElement("td");
+
+            cell.textContent = value;
+
+            return cell;
+        }
+
+
+        /*
+         * Tabloya tek satırlık bilgi mesajı yazar.
+         */
+        function showEmptyRow(tableBody, message, columnCount) {
+
+            const row = document.createElement("tr");
+            const cell = createCell(message);
+
+            cell.colSpan = columnCount;
+
+            row.appendChild(cell);
+            tableBody.appendChild(row);
+        }
+
+
+        /*
+         * DNS / TLS / HTTP kaynak etiketlerini oluşturur.
+         */
+        function createSourcesCell(sources) {
+
+            const cell = document.createElement("td");
+
+            (sources || []).forEach((source) => {
+
+                const badge = document.createElement("span");
+
+                badge.className =
+                    "source-badge source-badge-" +
+                    source.toLowerCase();
+
+                badge.textContent = source;
+
+                cell.appendChild(badge);
+            });
+
+            return cell;
+        }
+
+
+        /*
+         * Sayıyı binlik ayraçla biçimlendirir.
+         */
+        function formatNumber(value) {
+
+            return Number(value || 0).toLocaleString();
+        }
+
+
+        /*
+         * Özet kartlarını günceller.
+         */
+        function updateSummary(summary) {
+
+            document.getElementById(
+                "unique-domains"
+            ).textContent = formatNumber(
+                summary.unique_domains
+            );
+
+            document.getElementById(
+                "active-devices"
+            ).textContent = formatNumber(
+                summary.active_devices
+            );
+
+            document.getElementById(
+                "total-hits"
+            ).textContent = formatNumber(
+                summary.total_hits
+            );
+        }
+
+
+        /*
+         * Cihaz filtresi seçeneklerini günceller.
+         * Kullanıcının seçimi korunur.
+         */
+        function updateDeviceOptions(devices, selectedDevice) {
+
+            const select = document.getElementById(
+                "device-filter"
+            );
+
+            const allOption = select.options[0];
+
+            select.replaceChildren(allOption);
+
+            const knownDevices = new Set();
+
+            (devices || []).forEach((device) => {
+
+                const option = document.createElement("option");
+
+                option.value = device.device_ip;
+
+                option.textContent =
+                    device.device_name === device.device_ip
+                        ? device.device_ip
+                        : device.device_name +
+                          " - " +
+                          device.device_ip;
+
+                select.appendChild(option);
+                knownDevices.add(device.device_ip);
+            });
+
+            // Seçili cihaz bu aralıkta yoksa da listede kalır.
+            if (selectedDevice && !knownDevices.has(selectedDevice)) {
+
+                const option = document.createElement("option");
+
+                option.value = selectedDevice;
+                option.textContent = selectedDevice;
+
+                select.appendChild(option);
+            }
+
+            select.value = selectedDevice || "";
+        }
+
+
+        /*
+         * En çok ziyaret edilen alan adları tablosunu günceller.
+         */
+        function updateTopDomains(domains) {
+
+            const tableBody = document.getElementById(
+                "top-domains-body"
+            );
+
+            tableBody.replaceChildren();
+
+            if (!domains || domains.length === 0) {
+
+                showEmptyRow(
+                    tableBody,
+                    "No domains detected in this period.",
+                    5
+                );
+
+                return;
+            }
+
+            domains.forEach((item) => {
+
+                const row = document.createElement("tr");
+
+                row.appendChild(createCell(item.domain));
+                row.appendChild(createCell(formatNumber(item.hits)));
+                row.appendChild(createCell(item.devices));
+                row.appendChild(createSourcesCell(item.sources));
+                row.appendChild(createCell(item.last_seen));
+
+                tableBody.appendChild(row);
+            });
+        }
+
+
+        /*
+         * Cihaz bazlı etkinlik tablosunu günceller.
+         */
+        function updateDeviceActivity(activity) {
+
+            const tableBody = document.getElementById(
+                "device-activity-body"
+            );
+
+            tableBody.replaceChildren();
+
+            if (!activity || activity.length === 0) {
+
+                showEmptyRow(
+                    tableBody,
+                    "No device activity in this period.",
+                    5
+                );
+
+                return;
+            }
+
+            activity.forEach((item) => {
+
+                const row = document.createElement("tr");
+
+                // Cihaz adı ve IP adresi.
+                const deviceCell = document.createElement("td");
+
+                const deviceName = document.createElement("span");
+                deviceName.className = "device-name";
+                deviceName.textContent = item.device_name;
+
+                deviceCell.appendChild(deviceName);
+
+                if (item.device_name !== item.device_ip) {
+
+                    const deviceIp = document.createElement("span");
+                    deviceIp.className = "device-meta";
+                    deviceIp.textContent = item.device_ip;
+
+                    deviceCell.appendChild(deviceIp);
+                }
+
+                row.appendChild(deviceCell);
+                row.appendChild(createCell(item.domain));
+                row.appendChild(createCell(formatNumber(item.hits)));
+                row.appendChild(createSourcesCell(item.sources));
+                row.appendChild(createCell(item.last_seen));
+
+                tableBody.appendChild(row);
+            });
+        }
+
+
+        /*
+         * Seçili filtrelerle alan adlarını getirir.
+         */
+        async function loadDomains() {
+
+            const status = document.getElementById(
+                "domains-status"
+            );
+
+            const selectedDevice = document.getElementById(
+                "device-filter"
+            ).value;
+
+            const parameters = new URLSearchParams({
+                minutes: selectedMinutes,
+                device_ip: selectedDevice,
+                search: document.getElementById(
+                    "domain-search"
+                ).value.trim()
+            });
+
+            try {
+                const response = await fetch(
+                    "/api/domains?" + parameters.toString()
+                );
+
+                if (!response.ok) {
+                    throw new Error(
+                        "Domain request failed."
+                    );
+                }
+
+                const data = await response.json();
+
+                updateSummary(data.summary);
+
+                updateDeviceOptions(
+                    data.devices,
+                    data.filters.device_ip
+                );
+
+                updateTopDomains(data.domains);
+                updateDeviceActivity(data.activity);
+
+                status.textContent =
+                    "Updated: " +
+                    data.updated_at.slice(11);
+
+            } catch (error) {
+
+                status.textContent =
+                    "Domains could not be loaded.";
+
+                console.error(error);
+            }
+        }
+
+
+        /*
+         * Zaman aralığı düğmeleri.
+         */
+        document.querySelectorAll(
+            ".time-range-button"
+        ).forEach((button) => {
+
+            button.addEventListener("click", () => {
+
+                document.querySelectorAll(
+                    ".time-range-button"
+                ).forEach((item) => {
+                    item.classList.remove("is-active");
+                });
+
+                button.classList.add("is-active");
+
+                selectedMinutes = Number(
+                    button.dataset.minutes
+                );
+
+                loadDomains();
+            });
+        });
+
+
+        /*
+         * Filtre formu.
+         */
+        document.getElementById(
+            "domain-filter-form"
+        ).addEventListener("submit", (event) => {
+
+            event.preventDefault();
+            loadDomains();
+        });
+
+        document.getElementById(
+            "device-filter"
+        ).addEventListener("change", () => {
+
+            loadDomains();
+        });
+
+        document.getElementById(
+            "clear-filters"
+        ).addEventListener("click", () => {
+
+            document.getElementById("device-filter").value = "";
+            document.getElementById("domain-search").value = "";
+
+            history.replaceState(null, "", "/domains");
+
+            loadDomains();
+        });
+
+
+        /*
+         * Cihazlar sayfasından ?device=IP ile gelinirse
+         * o cihaz seçili olarak açılır.
+         */
+        const initialDevice = new URLSearchParams(
+            window.location.search
+        ).get("device");
+
+        if (initialDevice) {
+            updateDeviceOptions([], initialDevice);
+        }
+
+        loadDomains();
+
+
+        /*
+         * Listeyi her 10 saniyede yeniler.
+         */
+        setInterval(() => {
+
+            loadDomains();
+
+        }, 10000);
+
+    </script>
+
+</body>
+
+</html>

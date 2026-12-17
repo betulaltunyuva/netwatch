@@ -103,19 +103,21 @@
 
                     <thead>
                         <tr>
+                            <th>Device</th>
                             <th>IP Address</th>
                             <th>MAC Address</th>
                             <th>Status</th>
                             <th>First Seen</th>
                             <th>Last Seen</th>
                             <th>Packet Count</th>
+                            <th>Top Domains (24h)</th>
                         </tr>
                     </thead>
 
                     <tbody id="devices-table-body">
 
                         <tr>
-                            <td colspan="6">
+                            <td colspan="8">
                                 Loading network devices...
                             </td>
                         </tr>
@@ -140,6 +142,15 @@
                 to this device list.
             </p>
 
+            <p>
+                Device names come from the names devices announce
+                when they join the network (DHCP) and from Bonjour /
+                mDNS announcements. The manufacturer is looked up
+                offline from the first half of the MAC address. Many
+                phones use a private, randomized MAC address on each
+                network; their manufacturer cannot be identified.
+            </p>
+
         </div>
 
     </div>
@@ -154,6 +165,74 @@
             const cell = document.createElement("td");
 
             cell.textContent = value;
+
+            return cell;
+        }
+
+
+        /*
+         * Cihaz adını ve altında üretici ile
+         * adın nereden öğrenildiğini gösterir.
+         */
+        function createDeviceCell(device) {
+
+            const cell = document.createElement("td");
+
+            const name = document.createElement("span");
+            name.className = "device-name";
+            name.textContent = device.name;
+
+            cell.appendChild(name);
+
+            const details = [];
+
+            if (device.vendor && !device.name.startsWith(device.vendor)) {
+                details.push(device.vendor);
+            }
+
+            if (device.hostname && device.hostname_source) {
+                details.push("name via " + device.hostname_source);
+            }
+
+            if (details.length > 0) {
+
+                const meta = document.createElement("span");
+                meta.className = "device-meta";
+                meta.textContent = details.join(" · ");
+
+                cell.appendChild(meta);
+            }
+
+            return cell;
+        }
+
+
+        /*
+         * Cihazın en çok bağlandığı alan adlarını ve
+         * Domains sayfasına bağlantı gösterir.
+         */
+        function createTopDomainsCell(device) {
+
+            const cell = document.createElement("td");
+
+            if (!device.top_domains || device.top_domains.length === 0) {
+                cell.textContent = "-";
+                return cell;
+            }
+
+            const list = document.createElement("span");
+            list.className = "domain-list";
+            list.textContent = device.top_domains.join(", ");
+
+            const link = document.createElement("a");
+            link.className = "table-link device-meta";
+            link.href =
+                "/domains?device=" +
+                encodeURIComponent(device.ip_address);
+            link.textContent = "View all domains";
+
+            cell.appendChild(list);
+            cell.appendChild(link);
 
             return cell;
         }
@@ -200,7 +279,7 @@
                     "No local network devices detected yet."
                 );
 
-                cell.colSpan = 6;
+                cell.colSpan = 8;
 
                 row.appendChild(cell);
                 tableBody.appendChild(row);
@@ -212,18 +291,22 @@
 
                 const row = document.createElement("tr");
 
-                // IP adresi.
                 row.appendChild(
-                    createCell(device.ip_address)
+                    createDeviceCell(device)
                 );
 
+                // IP adresi.
+                const ipCell = createCell(device.ip_address);
+                ipCell.classList.add("nowrap-cell");
+                row.appendChild(ipCell);
+
                 // MAC adresi.
-                row.appendChild(
-                    createCell(
-                        device.mac_address ||
-                        "Unavailable"
-                    )
+                const macCell = createCell(
+                    device.mac_address ||
+                    "Unavailable"
                 );
+                macCell.classList.add("nowrap-cell");
+                row.appendChild(macCell);
 
                 // Cihaz durumu.
                 const statusCell = createCell(
@@ -251,6 +334,10 @@
                 // Toplam paket sayısı.
                 row.appendChild(
                     createCell(device.packet_count)
+                );
+
+                row.appendChild(
+                    createTopDomainsCell(device)
                 );
 
                 tableBody.appendChild(row);

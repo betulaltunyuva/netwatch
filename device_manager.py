@@ -2,6 +2,15 @@ from datetime import datetime
 from ipaddress import ip_address
 
 from database import get_connection
+from device_identity import (
+    describe_vendor,
+    get_this_computer,
+    is_randomized_mac,
+)
+from domain_manager import (
+    get_device_label,
+    get_top_domains_by_device
+)
 
 
 # Bir cihazın kaç saniye boyunca
@@ -141,6 +150,63 @@ def register_device(
     return True
 
 
+def save_device_hostnames(hostnames):
+    """
+    DHCP ve mDNS duyurularından öğrenilen cihaz
+    adlarını kaydeder. Cihaz yoksa yeni kayıt açılır.
+
+    Öğeler: ip_address, hostname, hostname_source,
+    mac_address, seen_at
+    """
+
+    rows = [
+        (
+            str(item["ip_address"]).strip(),
+            normalize_mac_address(item.get("mac_address")),
+            normalize_seen_time(item.get("seen_at")),
+            normalize_seen_time(item.get("seen_at")),
+            item["hostname"],
+            item["hostname_source"],
+        )
+        for item in hostnames
+        if is_local_ip(item.get("ip_address"))
+    ]
+
+    if not rows:
+        return 0
+
+    with get_connection() as connection:
+        connection.executemany(
+            """
+            INSERT INTO devices (
+                ip_address,
+                mac_address,
+                first_seen,
+                last_seen,
+                hostname,
+                hostname_source
+            )
+            VALUES (?, ?, ?, ?, ?, ?)
+
+            ON CONFLICT(ip_address)
+            DO UPDATE SET
+                hostname = excluded.hostname,
+                hostname_source = excluded.hostname_source,
+                mac_address = COALESCE(
+                    excluded.mac_address,
+                    devices.mac_address
+                ),
+                last_seen = MAX(
+                    devices.last_seen,
+                    excluded.last_seen
+                )
+            """,
+            rows
+        )
+
+    return len(rows)
+
+
 def calculate_device_status(last_seen):
     """
     Son görülme zamanına göre cihazın
@@ -180,13 +246,18 @@ def get_devices():
                 devices.mac_address,
                 devices.first_seen,
                 devices.last_seen,
-                devices.packet_count
+                devices.packet_count,
+                devices.hostname,
+                devices.hostname_source
 
             FROM devices
 
             ORDER BY devices.last_seen DESC
             """
         ).fetchall()
+
+    top_domains = get_top_domains_by_device()
+    this_computer = get_this_computer()
 
     devices = []
 
@@ -195,6 +266,29 @@ def get_devices():
 
         device["status"] = calculate_device_status(
             device["last_seen"]
+        )
+
+        device["vendor"] = describe_vendor(
+            device["mac_address"]
+        )
+
+        device["randomized_mac"] = is_randomized_mac(
+            device["mac_address"]
+        )
+
+        device["is_this_computer"] = (
+            device["ip_address"] in this_computer["addresses"]
+        )
+
+        device["name"] = get_device_label(
+            device["ip_address"],
+            device["hostname"],
+            device["mac_address"]
+        )
+
+        device["top_domains"] = top_domains.get(
+            device["ip_address"],
+            []
         )
 
         devices.append(device)

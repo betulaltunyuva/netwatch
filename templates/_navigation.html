@@ -31,6 +31,13 @@
     </a>
 
     <a
+        href="{{ url_for('domains_page') }}"
+        class="navigation-link{% if active_page == 'domains' %} is-active{% endif %}"
+    >
+        Domains
+    </a>
+
+    <a
         href="{{ url_for('exports_page') }}"
         class="navigation-link{% if active_page == 'exports' %} is-active{% endif %}"
     >

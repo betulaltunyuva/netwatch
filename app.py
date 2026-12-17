@@ -21,6 +21,7 @@ from database import (
 )
 
 from device_manager import get_devices_data
+from domain_manager import get_domains_data
 
 from export_manager import (
     create_alert_csv,
@@ -300,6 +301,47 @@ def devices_api():
     )
 
 
+@app.route("/domains")
+def domains_page():
+    """Cihazların bağlandığı alan adları sayfasını açar."""
+
+    return render_template(
+        "domains.html"
+    )
+
+
+@app.route("/api/domains")
+def domains_api():
+    """
+    Cihazların bağlandığı alan adlarını
+    filtrelere göre JSON olarak döndürür.
+    """
+
+    return jsonify(
+        get_domains_data(
+            minutes=request.args.get(
+                "minutes",
+                default=1440
+            ),
+
+            device_ip=request.args.get(
+                "device_ip",
+                default=""
+            ),
+
+            search=request.args.get(
+                "search",
+                default=""
+            ),
+
+            limit=request.args.get(
+                "limit",
+                default=100
+            )
+        )
+    )
+
+
 @app.route("/exports")
 def exports_page():
     """Dışa aktarma sayfasını açar."""
@@ -546,14 +588,16 @@ def run_automatic_cleanup():
         result["deleted_packets"]
         or result["deleted_alerts"]
         or result["deleted_devices"]
+        or result["deleted_domains"]
     ):
         logger.info(
             "Automatic cleanup (%s days): "
-            "%s packets, %s alerts, %s devices",
+            "%s packets, %s alerts, %s devices, %s domain records",
             RETENTION_DAYS,
             result["deleted_packets"],
             result["deleted_alerts"],
-            result["deleted_devices"]
+            result["deleted_devices"],
+            result["deleted_domains"]
         )
 
     return result

@@ -200,6 +200,62 @@
 
         </div>
 
+        <!-- Cihazların son bağlandığı alan adları -->
+        <div class="top-sources-box">
+
+            <h2>Recent Domains</h2>
+
+            <p class="section-description">
+                Websites and services devices connected to most
+                recently. <a class="table-link" href="{{ url_for('domains_page') }}">See all domains</a>
+            </p>
+
+            <div class="table-wrapper">
+
+                <table class="stats-table">
+
+                    <thead>
+                        <tr>
+                            <th>Time</th>
+                            <th>Device</th>
+                            <th>Domain</th>
+                            <th>Detected Via</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="recent-domains-body">
+
+                        {% if summary.recent_domains %}
+
+                            {% for item in summary.recent_domains %}
+                                <tr>
+                                    <td>{{ item.time }}</td>
+                                    <td>{{ item.device }}</td>
+                                    <td>{{ item.domain }}</td>
+                                    <td>
+                                        <span class="source-badge source-badge-{{ item.source | lower }}">{{ item.source }}</span>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+
+                        {% else %}
+
+                            <tr>
+                                <td colspan="4">
+                                    No domains detected yet.
+                                </td>
+                            </tr>
+
+                        {% endif %}
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </div>
+
         <!-- Son yakalanan paketler -->
         <div class="top-sources-box">
 
@@ -553,6 +609,58 @@
 
 
         /*
+         * Son bağlanılan alan adları tablosunu günceller.
+         */
+        function updateRecentDomains(domains) {
+
+            const tableBody = document.getElementById(
+                "recent-domains-body"
+            );
+
+            tableBody.replaceChildren();
+
+            if (!domains || domains.length === 0) {
+
+                const row = document.createElement("tr");
+
+                const cell = createCell(
+                    "No domains detected yet."
+                );
+
+                cell.colSpan = 4;
+
+                row.appendChild(cell);
+                tableBody.appendChild(row);
+
+                return;
+            }
+
+            domains.forEach((item) => {
+
+                const row = document.createElement("tr");
+
+                row.appendChild(createCell(item.time));
+                row.appendChild(createCell(item.device));
+                row.appendChild(createCell(item.domain));
+
+                const sourceCell = document.createElement("td");
+                const badge = document.createElement("span");
+
+                badge.className =
+                    "source-badge source-badge-" +
+                    item.source.toLowerCase();
+
+                badge.textContent = item.source;
+
+                sourceCell.appendChild(badge);
+                row.appendChild(sourceCell);
+
+                tableBody.appendChild(row);
+            });
+        }
+
+
+        /*
          * En çok kullanılan hedef portları günceller.
          */
         function updateTopPorts(ports) {
@@ -776,6 +884,7 @@
             updateAlerts(data.alerts);
             updateTopSources(data.top_sources);
             updateTopPorts(data.top_ports);
+            updateRecentDomains(data.recent_domains);
             updateRecentPackets(data.recent_packets);
             updateProtocolChart(data);
         });

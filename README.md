@@ -25,7 +25,7 @@ NetWatch is a local network monitoring and lightweight threat detection applicat
 
 The application captures IPv4, IPv6, and ARP packets visible to the computer, processes their metadata, stores historical records, and updates the dashboard in real time.
 
-NetWatch also provides traffic history, advanced packet search, local device discovery, security alerts, data export, and automatic data retention.
+NetWatch also shows which domains devices connect to, identifies devices by name and manufacturer, and provides traffic history, advanced packet search, security alerts, data export, and automatic data retention.
 
 If live packet capture cannot be started, the application detects the problem and switches to sample data mode so that the dashboard can still be explored.
 
@@ -39,6 +39,7 @@ If live packet capture cannot be started, the application detects the problem an
 - [Key Features](#-key-features)
 - [Application Pages](#-application-pages)
 - [How It Works](#-how-it-works)
+- [Domain Visibility and Device Identification](#-domain-visibility-and-device-identification)
 - [Detection Rules](#-detection-rules)
 - [Data Management](#-data-management)
 - [Export Options](#-export-options)
@@ -84,7 +85,8 @@ If live packet capture cannot be started, the application detects the problem an
 | 📊 Protocol Statistics | Displays TCP, UDP, ICMP / ICMPv6, and total packet counts |
 | 🕒 Traffic History | Analyzes traffic from the last 15 minutes, 1 hour, 6 hours, or 24 hours |
 | 🔍 Advanced Packet Search | Filters stored packets by IP address, protocol, port, and time |
-| 🖥️ Device Discovery | Tracks local devices, their IP and MAC addresses, and packet counts |
+| 🌐 Domain Visibility | Shows which domains each device connects to, from DNS lookups, HTTPS server names (SNI), and HTTP Host headers |
+| 🖥️ Device Identification | Names devices from DHCP and mDNS announcements and looks up the manufacturer from the MAC address (offline) |
 | 🚨 Threat Detection | Detects port scans, SYN floods, ICMP floods, high DNS traffic, and ARP spoofing |
 | 🎛️ Configurable Thresholds | Detection limits can be changed with environment variables |
 | 💾 SQLite Storage | Stores packet metadata, alerts, and device information |
@@ -104,10 +106,11 @@ If live packet capture cannot be started, the application detects the problem an
 
 | Page | Route | Purpose |
 |---|---|---|
-| Live Dashboard | `/` | Displays live statistics, alerts, top IPs, ports, and recent packets |
+| Live Dashboard | `/` | Displays live statistics, alerts, top IPs, ports, recent domains, and recent packets |
 | Traffic History | `/history` | Presents historical traffic per minute (empty minutes are shown as zero) |
 | Packet Search | `/search` | Searches stored packet records using advanced filters |
-| Network Devices | `/devices` | Lists local devices, their status, and packet counts |
+| Network Devices | `/devices` | Lists local devices with name, manufacturer, status, packet count, and top domains |
+| Domains | `/domains` | Shows top domains and per-device activity for the last hour, day, week, or month |
 | Data Export | `/exports` | Downloads CSV and PCAP files and manages data retention |
 
 ---
@@ -117,13 +120,50 @@ If live packet capture cannot be started, the application detects the problem an
 1. Scapy captures packets visible to the selected network interface.
 2. `NetworkMonitor` extracts packet metadata from IPv4, IPv6, and ARP packets.
 3. Live TCP, UDP, ICMP, and total packet statistics are calculated.
-4. `ThreatDetector` checks traffic against rule-based detection thresholds.
-5. A background loop writes packets and alerts to SQLite in batches once per second, so slow disk access never blocks packet capture.
-6. Flask provides web pages and JSON API endpoints.
-7. Flask-SocketIO sends live updates to the dashboard.
-8. Chart.js displays historical traffic information.
-9. Export tools prepare packet CSV, alert CSV, and PCAP files.
-10. Records older than the retention period are cleaned up automatically every hour.
+4. `DomainExtractor` reads domain names and `device_identity` reads device name announcements from the packets.
+5. `ThreatDetector` checks traffic against rule-based detection thresholds.
+6. A background loop writes packets, alerts, domains, and device names to SQLite in batches once per second, so slow disk access never blocks packet capture.
+7. Flask provides web pages and JSON API endpoints.
+8. Flask-SocketIO sends live updates to the dashboard.
+9. Chart.js displays historical traffic information.
+10. Export tools prepare packet CSV, alert CSV, and PCAP files.
+11. Records older than the retention period are cleaned up automatically every hour.
+
+---
+
+## 🌐 Domain Visibility and Device Identification
+
+### Which domains do devices connect to?
+
+NetWatch reads domain names that are sent **without encryption** at the start of a connection. Page contents, full URLs, and passwords are never read or decrypted.
+
+| Source | What is read | Example |
+|---|---|---|
+| DNS | The domain a device asks its DNS server to look up | `www.wikipedia.org` |
+| TLS (HTTPS) | The Server Name Indication (SNI) in the TLS ClientHello | `github.com` |
+| HTTP | The `Host` header of plain HTTP requests | `neverssl.com` |
+
+Modern browsers send a large ClientHello that can be split across two TCP packets; NetWatch reassembles it so the server name is not missed. Reverse lookups (`*.arpa`) and local names (`*.local`) are ignored.
+
+Visits are stored per device, domain, and hour, so the database does not grow with every request. The **Domains** page shows the top domains and which device connected to which domain, and can be filtered by device, text, and time range (1 hour to 30 days).
+
+### Which device is this?
+
+| Information | Source |
+|---|---|
+| Name | DHCP hostname that devices send when they join the network, or mDNS / Bonjour announcements (e.g. `Betuls-iPhone.local`) |
+| Manufacturer | First half of the MAC address (OUI), looked up in the offline IEEE database bundled with Scapy — no internet request |
+| Private MAC | Phones and laptops that use a randomized MAC address on each network are marked as *Private (randomized) MAC* |
+| This computer | The computer running NetWatch is recognized by its own IPv4 and IPv6 addresses |
+
+### What can NetWatch see?
+
+On a normal home or office network, a computer only sees **its own traffic** and traffic that is broadcast to everyone. This means:
+
+- **Device names and manufacturers** work for all devices, because DHCP, mDNS, and ARP messages are broadcast.
+- **Domains** are shown for the computer running NetWatch. To see the domains of other devices, NetWatch must run where all traffic passes, for example on a router, a gateway, or a switch port with port mirroring.
+
+Domains cannot be seen when a device uses DNS over HTTPS, Encrypted Client Hello (ECH), or QUIC (HTTP/3).
 
 ---
 
@@ -187,6 +227,8 @@ It also stores:
 - Detected device IP and MAC address
 - First-seen and last-seen timestamps
 - Packet count per device
+- Device name and where it was learned (DHCP or mDNS)
+- Domains visited per device and hour, with the number of lookups and connections
 
 Packet and alert records are written to SQLite in batches by a background loop. Device packet counts are updated while packets are saved, so the Devices page loads quickly even with a large database. Older databases are migrated automatically on startup.
 
@@ -197,7 +239,7 @@ Old data is removed in two ways:
 - **Automatically:** once per hour, records older than `NETWATCH_RETENTION_DAYS` (default: 30 days) are deleted. Set it to `0` to disable automatic cleanup.
 - **Manually:** from the Data Export page, keeping the latest 7, 30, 90, or 365 days.
 
-Each cleanup removes old packet and alert records, and devices that have not been seen during the retention period.
+Each cleanup removes old packet, alert, and domain records, and devices that have not been seen during the retention period.
 
 ---
 
@@ -251,7 +293,10 @@ Netwatch/
 ├── app.py                     # Flask routes, security, live update loop
 ├── database.py                # SQLite schema, migrations, history, cleanup
 ├── detector.py                # Rule-based threat detection
+├── device_identity.py         # Device names, manufacturers, private MACs
 ├── device_manager.py          # Local device tracking
+├── domain_extractor.py        # Domain names from DNS, TLS SNI, and HTTP
+├── domain_manager.py          # Domain visit storage and queries
 ├── export_manager.py          # CSV and PCAP export
 ├── logger.py                  # Rotating log configuration
 ├── packet_search.py           # Packet search filters
@@ -275,12 +320,15 @@ Netwatch/
 │   ├── history.html
 │   ├── search.html
 │   ├── devices.html
+│   ├── domains.html
 │   └── exports.html
 │
 └── tests/
     ├── test_app.py
     ├── test_database.py
     ├── test_detector.py
+    ├── test_device_identity.py
+    ├── test_domains.py
     └── test_sniffer.py
 ```
 
@@ -404,7 +452,7 @@ python -m unittest discover -s tests -v
 Expected result:
 
 ```text
-Ran 23 tests
+Ran 42 tests
 
 OK
 ```
@@ -416,7 +464,9 @@ The tests use a temporary database and never modify `data/netwatch.db`. They als
 | Web application | Pages, JSON API endpoints, security headers, Host header validation, CSRF protection of the cleanup endpoint |
 | Database | Packet search, CSV export, device tracking, retention cleanup, device packet counters, database migration, filling empty history minutes |
 | Threat detection | Port scan, SYN / ICMP / DNS floods, ARP spoofing, thresholds from environment variables, memory cleanup |
-| Packet capture | Sample mode, batch database writes, capture failure detection, malformed packets, IPv6 and ICMPv6 processing, ARP alerts |
+| Packet capture | Sample mode, batch database writes, capture failure detection, malformed packets, IPv6 and ICMPv6 processing, ARP alerts, collecting domains and device names |
+| Domain visibility | Domain validation, TLS SNI parsing, split ClientHello reassembly, HTTP Host header, DNS queries, aggregation, filters, cleanup |
+| Device identification | Manufacturer lookup, private MAC detection, DHCP and mDNS hostnames, device names on the Devices page, this computer |
 
 ---
 
@@ -429,7 +479,8 @@ The tests use a temporary database and never modify `data/netwatch.db`. They als
 - A Content-Security-Policy header allows pages to load only local scripts and connect only to the local server.
 - Additional browser security headers (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`) are enabled.
 - A random secret key is generated on every run unless `NETWATCH_SECRET_KEY` is provided.
-- Packet metadata is stored locally in SQLite and old records are deleted automatically.
+- Packet metadata, device names, and domain history are stored only locally in SQLite and old records are deleted automatically.
+- Domain history shows which websites devices visit. Monitor only networks you own or are authorized to monitor, and inform the people who use them.
 - Recent raw packets are kept only in memory for session-based PCAP export.
 - Log rotation prevents unlimited log file growth.
 - The SQLite database and generated capture files are excluded from Git.
@@ -444,6 +495,9 @@ The tests use a temporary database and never modify `data/netwatch.db`. They als
 - Threat detection is rule-based and may produce false positives.
 - Advanced attacks may not be detected.
 - Device discovery currently supports IPv4 devices only.
+- Domains of other devices are only visible when NetWatch runs on a router, gateway, or mirrored switch port.
+- Domains are not visible for DNS over HTTPS, Encrypted Client Hello (ECH), and QUIC (HTTP/3) traffic.
+- Devices with a private (randomized) MAC address cannot be matched to a manufacturer.
 - Raw packets used for PCAP export are cleared when the application restarts.
 - The application is intended for local and educational use.
 
@@ -455,6 +509,8 @@ The tests use a temporary database and never modify `data/netwatch.db`. They als
 - More detection rules (UDP port scan, distributed SYN flood, suspicious ports)
 - Editing detection thresholds from a settings page
 - IPv6 device discovery
+- Domain CSV export
+- Recognizing more device types (e.g. NetBIOS names, DHCP vendor class)
 - Desktop or email notifications for critical alerts
 - Docker support
 - Authentication and a production server if the dashboard is exposed to a network

@@ -997,3 +997,68 @@ h1 {
     filter: grayscale(0.4);
     opacity: 0.7;
 }
+
+/* Alan adı kaynağı etiketleri (DNS / TLS / HTTP) */
+.source-badge {
+    display: inline-block;
+    margin: 0 4px 2px 0;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: bold;
+    letter-spacing: 0.3px;
+}
+
+.source-badge-dns {
+    background-color: rgba(56, 189, 248, 0.15);
+    color: #7dd3fc;
+}
+
+.source-badge-tls {
+    background-color: rgba(16, 185, 129, 0.15);
+    color: #6ee7b7;
+}
+
+.source-badge-http {
+    background-color: rgba(251, 146, 60, 0.15);
+    color: #fdba74;
+}
+
+
+/* Cihaz adı ve üretici bilgisi */
+.device-name {
+    display: block;
+    font-weight: bold;
+}
+
+.device-meta {
+    display: block;
+    margin-top: 3px;
+    color: #94a3b8;
+    font-size: 12px;
+}
+
+.table-link {
+    color: #7dd3fc;
+    text-decoration: none;
+}
+
+.table-link:hover {
+    text-decoration: underline;
+}
+
+.domain-list {
+    display: block;
+    color: #cbd5e1;
+    font-size: 13px;
+}
+
+.device-information-box p + p {
+    margin-top: 10px;
+}
+
+/* IPv4 ve MAC adresleri satır ortasından bölünmez. */
+.stats-table td.nowrap-cell {
+    white-space: nowrap;
+    overflow-wrap: normal;
+}

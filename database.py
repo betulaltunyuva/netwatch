@@ -81,7 +81,24 @@ def init_database():
                 mac_address TEXT,
                 first_seen TEXT NOT NULL,
                 last_seen TEXT NOT NULL,
-                packet_count INTEGER NOT NULL DEFAULT 0
+                packet_count INTEGER NOT NULL DEFAULT 0,
+                hostname TEXT,
+                hostname_source TEXT
+            );
+
+            -- Cihazların bağlandığı alan adları. Her cihaz,
+            -- alan adı ve saat için tek satır tutulur; böylece
+            -- tablo her istekte büyümez.
+            CREATE TABLE IF NOT EXISTS domain_visits (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                device_ip TEXT NOT NULL,
+                domain TEXT NOT NULL,
+                source TEXT NOT NULL,
+                period_start TEXT NOT NULL,
+                first_seen TEXT NOT NULL,
+                last_seen TEXT NOT NULL,
+                hit_count INTEGER NOT NULL DEFAULT 0,
+                UNIQUE (device_ip, domain, period_start)
             );
 
             CREATE TABLE IF NOT EXISTS settings (
@@ -109,10 +126,20 @@ def init_database():
 
             CREATE INDEX IF NOT EXISTS idx_alerts_type
                 ON alerts(alert_type);
+
+            CREATE INDEX IF NOT EXISTS idx_domain_visits_last_seen
+                ON domain_visits(last_seen);
+
+            CREATE INDEX IF NOT EXISTS idx_domain_visits_domain
+                ON domain_visits(domain);
             """
         )
 
         migrate_device_packet_count(
+            connection
+        )
+
+        migrate_device_hostname(
             connection
         )
 
@@ -162,6 +189,28 @@ def migrate_device_packet_count(connection):
     recalculate_device_packet_counts(
         connection
     )
+
+
+def migrate_device_hostname(connection):
+    """
+    Eski veritabanlarına cihaz adı sütunlarını ekler.
+    """
+
+    columns = {
+        row["name"]
+        for row in connection.execute(
+            "PRAGMA table_info(devices)"
+        )
+    }
+
+    for column_name in (
+        "hostname",
+        "hostname_source"
+    ):
+        if column_name not in columns:
+            connection.execute(
+                f"ALTER TABLE devices ADD COLUMN {column_name} TEXT"
+            )
 
 
 def recalculate_device_packet_counts(connection):
@@ -645,8 +694,8 @@ def normalize_retention_days(days):
 
 def cleanup_old_records(days=30):
     """
-    Seçilen süreden eski paket, güvenlik
-    uyarısı ve cihaz kayıtlarını temizler.
+    Seçilen süreden eski paket, güvenlik uyarısı,
+    cihaz ve alan adı kayıtlarını temizler.
     """
 
     days = normalize_retention_days(days)
@@ -691,9 +740,22 @@ def cleanup_old_records(days=30):
             (time_modifier,)
         )
 
+        domain_cursor = connection.execute(
+            """
+            DELETE FROM domain_visits
+            WHERE last_seen < datetime(
+                'now',
+                'localtime',
+                ?
+            )
+            """,
+            (time_modifier,)
+        )
+
         deleted_packets = packet_cursor.rowcount
         deleted_alerts = alert_cursor.rowcount
         deleted_devices = device_cursor.rowcount
+        deleted_domains = domain_cursor.rowcount
 
         # Silinen paketler cihaz sayaçlarından da düşülür.
         if deleted_packets:
@@ -706,4 +768,5 @@ def cleanup_old_records(days=30):
         "deleted_packets": deleted_packets,
         "deleted_alerts": deleted_alerts,
         "deleted_devices": deleted_devices,
+        "deleted_domains": deleted_domains,
     }

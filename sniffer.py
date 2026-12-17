@@ -6,7 +6,14 @@ from time import monotonic
 
 from database import save_alerts, save_packets
 from detector import threat_detector
-from device_manager import is_local_ip, register_device
+from device_identity import extract_hostnames
+from device_manager import (
+    is_local_ip,
+    register_device,
+    save_device_hostnames
+)
+from domain_extractor import DomainExtractor
+from domain_manager import get_period_start, save_domain_visits
 from logger import get_logger
 
 
@@ -105,6 +112,18 @@ class NetworkMonitor:
         # Veritabanına kaydedilmeyi bekleyen veriler.
         self.pending_packets = []
         self.pending_alerts = []
+
+        # (cihaz, alan adı, saat) -> ziyaret kaydı
+        self.pending_domains = {}
+
+        # IP adresi -> cihaz adı kaydı
+        self.pending_hostnames = {}
+
+        self.domain_extractor = DomainExtractor()
+
+        self.recent_domains = deque(
+            maxlen=10
+        )
 
         self.last_database_flush = monotonic()
         self.last_updated = datetime.now()
@@ -310,6 +329,26 @@ class NetworkMonitor:
                     }
                 )
 
+            # Gerçek sitelerle karışmasın diye yalnızca
+            # örnek kullanım için ayrılmış alan adları kullanılır.
+            self.recent_domains.clear()
+
+            for index, (domain, source) in enumerate(
+                (
+                    ("example.com", "TLS"),
+                    ("www.example.org", "DNS"),
+                    ("example.net", "HTTP"),
+                )
+            ):
+                self.recent_domains.append(
+                    {
+                        "time": "--:--:--",
+                        "device": f"192.168.1.{index + 2}",
+                        "domain": domain,
+                        "source": source,
+                    }
+                )
+
             self.last_updated = datetime.now()
 
         self.capture_error = (
@@ -496,6 +535,21 @@ class NetworkMonitor:
         )
 
         try:
+            self.collect_names(
+                packet,
+                ip_layer,
+                source_port,
+                destination_port,
+                captured_at
+            )
+
+        except Exception:
+            # Ad çıkarma hatası paket sayımını durdurmamalıdır.
+            logger.exception(
+                "Domain or hostname extraction failed"
+            )
+
+        try:
             detected_alerts = (
                 threat_detector.analyze_packet(
                     source_ip=ip_layer.src,
@@ -567,6 +621,96 @@ class NetworkMonitor:
         # yavaşlatmasın diye burada yapılmaz; app.py
         # içindeki arka plan döngüsü her saniye kaydeder.
 
+    MAX_PENDING_DOMAINS = 5000
+
+    def collect_names(
+        self,
+        packet,
+        ip_layer,
+        source_port,
+        destination_port,
+        captured_at
+    ):
+        """
+        Paketteki alan adlarını ve cihaz adı
+        duyurularını kaydedilmek üzere toplar.
+        """
+
+        domains = self.domain_extractor.extract(
+            packet,
+            str(ip_layer.src),
+            str(ip_layer.dst),
+            source_port,
+            destination_port
+        )
+
+        hostnames = extract_hostnames(packet)
+
+        if not domains and not hostnames:
+            return
+
+        seen_at = captured_at.strftime(
+            "%Y-%m-%d %H:%M:%S"
+        )
+
+        device_ip = str(ip_layer.src)
+
+        with self.lock:
+            for domain, source in domains:
+                key = (
+                    device_ip,
+                    domain,
+                    get_period_start(seen_at)
+                )
+
+                visit = self.pending_domains.get(key)
+
+                if visit is None:
+                    if len(self.pending_domains) >= self.MAX_PENDING_DOMAINS:
+                        continue
+
+                    visit = {
+                        "device_ip": device_ip,
+                        "domain": domain,
+                        "source": source,
+                        "period_start": key[2],
+                        "first_seen": seen_at,
+                        "last_seen": seen_at,
+                        "hit_count": 0,
+                    }
+
+                    self.pending_domains[key] = visit
+
+                visit["hit_count"] += 1
+                visit["last_seen"] = seen_at
+                visit["source"] = source
+
+                # Aynı cihaz ve alan adı listede bir kez görünür.
+                for item in list(self.recent_domains):
+                    if (
+                        item["device"] == device_ip
+                        and item["domain"] == domain
+                    ):
+                        self.recent_domains.remove(item)
+
+                self.recent_domains.appendleft(
+                    {
+                        "time": captured_at.strftime("%H:%M:%S"),
+                        "device": device_ip,
+                        "domain": domain,
+                        "source": source,
+                    }
+                )
+
+            for ip_value, hostname, source, mac_address in hostnames:
+                self.pending_hostnames[ip_value] = {
+                    "ip_address": ip_value,
+                    "hostname": hostname,
+                    "hostname_source": source,
+                    "mac_address": mac_address,
+                    "seen_at": seen_at,
+                }
+
     def handle_arp_packet(self, packet):
         """
         ARP yanıtlarını (is-at) ARP spoofing
@@ -626,6 +770,8 @@ class NetworkMonitor:
                     (
                         self.pending_packets
                         or self.pending_alerts
+                        or self.pending_domains
+                        or self.pending_hostnames
                     )
                     and (
                         current_time
@@ -641,8 +787,18 @@ class NetworkMonitor:
             packets_to_save = self.pending_packets
             alerts_to_save = self.pending_alerts
 
+            domains_to_save = list(
+                self.pending_domains.values()
+            )
+
+            hostnames_to_save = list(
+                self.pending_hostnames.values()
+            )
+
             self.pending_packets = []
             self.pending_alerts = []
+            self.pending_domains = {}
+            self.pending_hostnames = {}
 
             self.last_database_flush = (
                 current_time
@@ -656,6 +812,18 @@ class NetworkMonitor:
             if alerts_to_save:
                 save_alerts(
                     alerts_to_save
+                )
+
+            # Cihaz adları ve alan adları kaybolursa sorun
+            # büyük değildir; hata durumunda yeniden denenmez.
+            if hostnames_to_save:
+                save_device_hostnames(
+                    hostnames_to_save
+                )
+
+            if domains_to_save:
+                save_domain_visits(
+                    domains_to_save
                 )
 
             self.database_error = None
@@ -753,6 +921,10 @@ class NetworkMonitor:
                 self.recent_packets
             )
 
+            recent_domains = list(
+                self.recent_domains
+            )
+
             security_alerts = list(
                 self.security_alerts
             )
@@ -836,6 +1008,7 @@ class NetworkMonitor:
             "top_sources": top_sources,
             "top_ports": top_ports,
             "recent_packets": recent_packets,
+            "recent_domains": recent_domains,
             "last_updated": last_updated,
             "data_mode": data_mode,
             "interface": (

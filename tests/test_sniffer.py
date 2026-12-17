@@ -282,6 +282,86 @@ class PacketProcessingTests(unittest.TestCase):
             0
         )
 
+    def test_domains_and_hostnames_are_collected(self):
+        from scapy.all import DNS, DNSQR, IP, TCP, UDP, Ether, Raw
+        from scapy.layers.dhcp import BOOTP, DHCP
+
+        from tests.test_domains import build_client_hello
+
+        monitor = NetworkMonitor()
+
+        packets = [
+            # Aynı alan adı önce DNS ile sorulur, sonra HTTPS ile bağlanılır.
+            Ether(dst="ff:ff:ff:ff:ff:ff")
+            / IP(src="192.168.1.5", dst="192.168.1.1")
+            / UDP(sport=51000, dport=53)
+            / DNS(rd=1, qd=DNSQR(qname="www.example.com")),
+
+            Ether(dst="ff:ff:ff:ff:ff:ff")
+            / IP(src="192.168.1.5", dst="203.0.113.10")
+            / TCP(sport=50000, dport=443, flags="PA")
+            / Raw(build_client_hello("www.example.com")),
+
+            Ether(src="aa:bb:cc:dd:ee:01", dst="ff:ff:ff:ff:ff:ff")
+            / IP(src="0.0.0.0", dst="255.255.255.255")
+            / UDP(sport=68, dport=67)
+            / BOOTP(chaddr=bytes.fromhex("aabbccddee01"))
+            / DHCP(
+                options=[
+                    ("message-type", "request"),
+                    ("requested_addr", "192.168.1.40"),
+                    ("hostname", b"DESKTOP-ABC"),
+                    "end",
+                ]
+            ),
+        ]
+
+        with (
+            patch("sniffer.threat_detector", ThreatDetector()),
+            patch("sniffer.register_device", return_value=True),
+        ):
+            for packet in packets:
+                monitor.process_packet(Ether(bytes(packet)))
+
+        self.assertEqual(monitor.skipped_packets, 0)
+
+        visits = list(monitor.pending_domains.values())
+
+        self.assertEqual(len(visits), 1)
+        self.assertEqual(visits[0]["device_ip"], "192.168.1.5")
+        self.assertEqual(visits[0]["domain"], "www.example.com")
+        self.assertEqual(visits[0]["hit_count"], 2)
+        self.assertEqual(visits[0]["source"], "TLS")
+
+        # Son alan adları listesinde aynı ziyaret bir kez görünür.
+        recent_domains = monitor.get_summary()["recent_domains"]
+
+        self.assertEqual(len(recent_domains), 1)
+        self.assertEqual(recent_domains[0]["source"], "TLS")
+
+        self.assertEqual(
+            monitor.pending_hostnames["192.168.1.40"]["hostname"],
+            "DESKTOP-ABC"
+        )
+
+        with (
+            patch("sniffer.save_packets"),
+            patch("sniffer.save_alerts"),
+            patch("sniffer.save_domain_visits") as save_domain_visits,
+            patch("sniffer.save_device_hostnames") as save_device_hostnames,
+        ):
+            monitor.flush_database(force=True)
+
+        save_domain_visits.assert_called_once_with(visits)
+
+        self.assertEqual(
+            save_device_hostnames.call_args[0][0][0]["hostname"],
+            "DESKTOP-ABC"
+        )
+
+        self.assertEqual(monitor.pending_domains, {})
+        self.assertEqual(monitor.pending_hostnames, {})
+
 
 if __name__ == "__main__":
     unittest.main()
