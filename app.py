@@ -132,8 +132,8 @@ ALLOWED_ORIGINS = [
 CONTENT_SECURITY_POLICY = "; ".join(
     [
         "default-src 'self'",
-        "script-src 'self' 'unsafe-inline'",
-        "style-src 'self' 'unsafe-inline'",
+        "script-src 'self'",
+        "style-src 'self'",
         "img-src 'self' data:",
         "connect-src 'self' "
         f"ws://127.0.0.1:{SERVER_PORT} "
@@ -177,13 +177,35 @@ def add_security_headers(response):
 
     # Sayfaların yalnızca kendi dosyalarını
     # yüklemesine ve yerel sunucuya bağlanmasına
-    # izin verir. Şablonlar satır içi script
-    # kullandığı için 'unsafe-inline' gereklidir.
+    # izin verir. Bütün JavaScript ve CSS kodu
+    # static klasöründeki dosyalardadır; satır içi
+    # script çalıştırılmaz (XSS'e karşı ek koruma).
     response.headers[
         "Content-Security-Policy"
     ] = CONTENT_SECURITY_POLICY
 
     return response
+
+
+@app.url_defaults
+def add_static_file_version(endpoint, values):
+    """
+    Statik dosya adreslerine dosyanın değişme zamanını ekler.
+
+    Dosya güncellenince adres de değiştiği için tarayıcı
+    önbellekteki eski JavaScript veya CSS'i kullanmaz.
+    """
+
+    if endpoint != "static" or "filename" not in values:
+        return
+
+    file_path = os.path.join(app.static_folder, values["filename"])
+
+    try:
+        values["v"] = int(os.stat(file_path).st_mtime)
+
+    except OSError:
+        pass
 
 
 def require_local_json_request():

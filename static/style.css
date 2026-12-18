@@ -1127,3 +1127,13 @@ h1 {
     display: inline-block;
     margin-top: 12px;
 }
+
+.stats-table td.alert-message-cell {
+    min-width: 220px;
+    overflow-wrap: break-word;
+}
+
+/* Kelimeler yalnızca boşluklardan bölünür. */
+.stats-table td.word-cell {
+    overflow-wrap: normal;
+}

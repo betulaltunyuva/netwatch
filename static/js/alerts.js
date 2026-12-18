@@ -154,12 +154,27 @@ function updateAlertTable(data) {
         const timeCell = createCell(alert.created_at);
         timeCell.classList.add("nowrap-cell");
 
+        const severityCell = createSeverityCell(alert.severity);
+        severityCell.classList.add("nowrap-cell");
+
+        const ipCell = createCell(alert.source_ip || "-");
+        ipCell.classList.add("nowrap-cell");
+
+        const statusCell = createStatusCell(alert);
+        statusCell.classList.add("nowrap-cell");
+
+        const messageCell = createCell(alert.message);
+        messageCell.classList.add("alert-message-cell");
+
         row.appendChild(timeCell);
-        row.appendChild(createSeverityCell(alert.severity));
-        row.appendChild(createCell(alert.alert_type.replaceAll("_", " ")));
-        row.appendChild(createCell(alert.source_ip || "-"));
-        row.appendChild(createCell(alert.message));
-        row.appendChild(createStatusCell(alert));
+        row.appendChild(severityCell);
+        const typeCell = createCell(alert.alert_type.replaceAll("_", " "));
+        typeCell.classList.add("word-cell");
+
+        row.appendChild(typeCell);
+        row.appendChild(ipCell);
+        row.appendChild(messageCell);
+        row.appendChild(statusCell);
 
         tableBody.appendChild(row);
     });

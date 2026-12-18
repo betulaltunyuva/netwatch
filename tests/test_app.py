@@ -222,5 +222,25 @@ class AppRouteTests(unittest.TestCase):
         cleanup.assert_not_called()
 
 
+    def test_pages_do_not_need_inline_scripts(self):
+        response = self.client.get("/")
+
+        policy = response.headers["Content-Security-Policy"]
+
+        self.assertNotIn("unsafe-inline", policy)
+        self.assertIn("script-src 'self'", policy)
+
+        templates = Path(__file__).resolve().parent.parent / "templates"
+
+        for template in templates.glob("*.html"):
+            with self.subTest(template=template.name):
+                text = template.read_text(encoding="utf-8")
+
+                self.assertNotIn("<script>", text)
+                self.assertNotIn("<style", text)
+                self.assertNotRegex(text, r"\son[a-z]+=")
+                self.assertNotIn("style=", text)
+
+
 if __name__ == "__main__":
     unittest.main()

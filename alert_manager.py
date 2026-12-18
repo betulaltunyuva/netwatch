@@ -152,7 +152,7 @@ def get_alerts_data(
                 acknowledged
             FROM alerts
             {where_sql}
-            ORDER BY id DESC
+            ORDER BY created_at DESC, id DESC
             LIMIT ?
             """,
             [*parameters, limit],
