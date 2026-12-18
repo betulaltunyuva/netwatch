@@ -97,23 +97,54 @@ def register_device(
     zamanını ve MAC adresini günceller.
     """
 
-    if not is_local_ip(ip_value):
-        return False
-
-    clean_ip = str(
-        ip_value
-    ).strip()
-
-    clean_mac = normalize_mac_address(
-        mac_address
+    return (
+        save_devices(
+            [
+                {
+                    "ip_address": ip_value,
+                    "mac_address": mac_address,
+                    "seen_at": seen_at,
+                }
+            ]
+        )
+        == 1
     )
 
-    clean_seen_time = normalize_seen_time(
-        seen_at
-    )
+
+def save_devices(devices):
+    """
+    Yerel ağ cihazlarını tek işlemde kaydeder.
+
+    Cihaz daha önce kaydedildiyse son görülme zamanını
+    ve MAC adresini günceller. Öğeler: ip_address,
+    mac_address, seen_at. Kaydedilen cihaz sayısını
+    döndürür.
+    """
+
+    rows = []
+
+    for device in devices:
+        ip_value = device.get("ip_address")
+
+        if not is_local_ip(ip_value):
+            continue
+
+        seen_time = normalize_seen_time(device.get("seen_at"))
+
+        rows.append(
+            (
+                str(ip_value).strip(),
+                normalize_mac_address(device.get("mac_address")),
+                seen_time,
+                seen_time,
+            )
+        )
+
+    if not rows:
+        return 0
 
     with get_connection() as connection:
-        connection.execute(
+        connection.executemany(
             """
             INSERT INTO devices (
                 ip_address,
@@ -121,33 +152,24 @@ def register_device(
                 first_seen,
                 last_seen
             )
-            VALUES (
-                ?,
-                ?,
-                ?,
-                ?
-            )
+            VALUES (?, ?, ?, ?)
 
             ON CONFLICT(ip_address)
             DO UPDATE SET
-                mac_address =
-                    CASE
-                        WHEN excluded.mac_address IS NOT NULL
-                        THEN excluded.mac_address
-                        ELSE devices.mac_address
-                    END,
+                mac_address = COALESCE(
+                    excluded.mac_address,
+                    devices.mac_address
+                ),
 
-                last_seen = excluded.last_seen
+                last_seen = MAX(
+                    devices.last_seen,
+                    excluded.last_seen
+                )
             """,
-            (
-                clean_ip,
-                clean_mac,
-                clean_seen_time,
-                clean_seen_time
-            )
+            rows,
         )
 
-    return True
+    return len(rows)
 
 
 def save_device_hostnames(hostnames):

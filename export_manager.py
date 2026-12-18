@@ -17,6 +17,28 @@ MAX_CSV_PACKETS = 50000
 # uyarısı yazılabileceğini belirler.
 MAX_CSV_ALERTS = 10000
 
+# Excel ve benzeri programlar bu karakterlerle başlayan
+# hücreleri formül olarak çalıştırabilir (CSV injection).
+FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def make_csv_safe(value):
+    """
+    Formül gibi başlayan metin hücrelerinin başına tek
+    tırnak ekler; böylece hücre düz metin olarak açılır.
+    """
+
+    if isinstance(value, str) and value.startswith(FORMULA_PREFIXES):
+        return "'" + value
+
+    return value
+
+
+def write_safe_row(csv_writer, values):
+    """CSV satırını formül enjeksiyonuna karşı korur ve yazar."""
+
+    csv_writer.writerow([make_csv_safe(value) for value in values])
+
 
 def normalize_export_limit(
     value,
@@ -123,7 +145,8 @@ def create_packet_csv(
 
     # Paketleri CSV dosyasına ekler.
     for row in rows:
-        csv_writer.writerow(
+        write_safe_row(
+            csv_writer,
             [
                 row["id"],
                 row["captured_at"],
@@ -217,7 +240,8 @@ def create_alert_csv(limit=10000):
     )
 
     for row in rows:
-        csv_writer.writerow(
+        write_safe_row(
+            csv_writer,
             [
                 row["id"],
                 row["created_at"],

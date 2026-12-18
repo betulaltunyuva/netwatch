@@ -9,8 +9,8 @@ from detector import threat_detector
 from device_identity import extract_hostnames
 from device_manager import (
     is_local_ip,
-    register_device,
-    save_device_hostnames
+    save_device_hostnames,
+    save_devices
 )
 from domain_extractor import DomainExtractor
 from domain_manager import get_period_start, save_domain_visits
@@ -51,6 +51,11 @@ class NetworkMonitor:
 
     DEVICE_UPDATE_INTERVAL = 10
     RAW_PACKET_BUFFER_SIZE = 5000
+
+    # Veritabanına uzun süre yazılamazsa bekleyen kayıtlar
+    # belleği doldurmasın diye en eski kayıtlar atılır.
+    MAX_PENDING_PACKETS = 50000
+    MAX_PENDING_ALERTS = 5000
 
     # Paketler veritabanına tek tek değil,
     # toplu olarak kaydedilir.
@@ -118,6 +123,12 @@ class NetworkMonitor:
 
         # IP adresi -> cihaz adı kaydı
         self.pending_hostnames = {}
+
+        # IP adresi -> son görülen cihaz kaydı
+        self.pending_devices = {}
+
+        # Bellek sınırı yüzünden atılan kayıt sayısı.
+        self.dropped_records = 0
 
         self.domain_extractor = DomainExtractor()
 
@@ -406,26 +417,17 @@ class NetworkMonitor:
         if passed_time < self.DEVICE_UPDATE_INTERVAL:
             return
 
-        try:
-            device_registered = register_device(
-                ip_value=source_ip,
-                mac_address=source_mac,
-                seen_at=seen_at
-            )
+        # Veritabanına yazma işlemi yakalama thread'ini
+        # yavaşlatmasın diye burada yapılmaz; cihaz
+        # flush_database ile toplu kaydedilir.
+        with self.lock:
+            self.pending_devices[source_ip] = {
+                "ip_address": source_ip,
+                "mac_address": source_mac,
+                "seen_at": seen_at,
+            }
 
-            if device_registered:
-                self.device_last_updates[source_ip] = (
-                    current_time
-                )
-
-            self.device_error = None
-
-        except Exception as error:
-            self.device_error = str(error)
-
-            logger.exception(
-                "Device tracking failed"
-            )
+        self.device_last_updates[source_ip] = current_time
 
     def process_packet(self, packet):
         """
@@ -611,6 +613,8 @@ class NetworkMonitor:
                 detected_alerts
             )
 
+            self.trim_pending_records()
+
             self.raw_packets.append(
                 raw_packet
             )
@@ -622,6 +626,39 @@ class NetworkMonitor:
         # içindeki arka plan döngüsü her saniye kaydeder.
 
     MAX_PENDING_DOMAINS = 5000
+
+    # Her pakette listeyi kaydırmamak için sınır bu kadar
+    # aşılınca toplu olarak kırpılır.
+    PENDING_TRIM_STEP = 500
+
+    def trim_pending_records(self, force=False):
+        """
+        Bekleyen kayıtlar sınırı aşarsa en eskilerini atar.
+        self.lock tutulurken çağrılmalıdır.
+        """
+
+        for name, limit in (
+            ("pending_packets", self.MAX_PENDING_PACKETS),
+            ("pending_alerts", self.MAX_PENDING_ALERTS),
+        ):
+            records = getattr(self, name)
+            overflow = len(records) - limit
+
+            if overflow <= 0:
+                continue
+
+            if not force and overflow < self.PENDING_TRIM_STEP:
+                continue
+
+            del records[:overflow]
+
+            if self.dropped_records == 0:
+                logger.warning(
+                    "Database is not reachable; oldest pending "
+                    "records are being dropped to limit memory use"
+                )
+
+            self.dropped_records += overflow
 
     def collect_names(
         self,
@@ -772,6 +809,7 @@ class NetworkMonitor:
                         or self.pending_alerts
                         or self.pending_domains
                         or self.pending_hostnames
+                        or self.pending_devices
                     )
                     and (
                         current_time
@@ -795,14 +833,36 @@ class NetworkMonitor:
                 self.pending_hostnames.values()
             )
 
+            devices_to_save = list(
+                self.pending_devices.values()
+            )
+
             self.pending_packets = []
             self.pending_alerts = []
             self.pending_domains = {}
             self.pending_hostnames = {}
+            self.pending_devices = {}
 
             self.last_database_flush = (
                 current_time
             )
+
+        # Cihazlar paketlerden önce kaydedilir; böylece yeni
+        # cihazın ilk paketleri de paket sayısına eklenir.
+        if devices_to_save:
+            try:
+                save_devices(devices_to_save)
+                self.device_error = None
+
+            except Exception as error:
+                self.device_error = str(error)
+
+                logger.exception(
+                    "Device tracking failed"
+                )
+
+                # Cihaz bir sonraki güncellemede tekrar eklenir.
+                self.device_last_updates.clear()
 
         try:
             save_packets(
@@ -851,6 +911,8 @@ class NetworkMonitor:
                     alerts_to_save
                     + self.pending_alerts
                 )
+
+                self.trim_pending_records(force=True)
 
             return 0
 
@@ -952,6 +1014,12 @@ class NetworkMonitor:
             alert_messages.append(
                 "Detector error: "
                 f"{self.detector_error}"
+            )
+
+        if self.dropped_records:
+            alert_messages.append(
+                f"{self.dropped_records} records were dropped "
+                "because the database could not be written."
             )
 
         if self.device_error:

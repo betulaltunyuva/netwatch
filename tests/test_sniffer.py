@@ -318,7 +318,7 @@ class PacketProcessingTests(unittest.TestCase):
 
         with (
             patch("sniffer.threat_detector", ThreatDetector()),
-            patch("sniffer.register_device", return_value=True),
+            patch("sniffer.save_devices", return_value=1),
         ):
             for packet in packets:
                 monitor.process_packet(Ether(bytes(packet)))

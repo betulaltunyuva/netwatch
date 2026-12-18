@@ -15,6 +15,24 @@ DATA_DIR = Path(
 DATABASE_PATH = DATA_DIR / "netwatch.db"
 
 
+class ClosingConnection(sqlite3.Connection):
+    """
+    with bloğu bitince işlemi kaydeden ve bağlantıyı
+    kapatan SQLite bağlantısı.
+
+    sqlite3'ün kendi with desteği yalnızca commit yapar;
+    bağlantı açık kalır ve Windows'ta veritabanı dosyası
+    kilitli tutulur.
+    """
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        try:
+            return super().__exit__(exc_type, exc_value, traceback)
+
+        finally:
+            self.close()
+
+
 def get_connection():
     """SQLite veritabanına bağlantı oluşturur."""
 
@@ -25,7 +43,8 @@ def get_connection():
 
     connection = sqlite3.connect(
         DATABASE_PATH,
-        timeout=10
+        timeout=10,
+        factory=ClosingConnection
     )
 
     connection.row_factory = sqlite3.Row
