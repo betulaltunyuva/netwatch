@@ -67,12 +67,20 @@ If live packet capture cannot be started, the application detects the problem an
     <td align="center"><b>🖥️ Network Devices</b> — device names, manufacturers and top domains</td>
   </tr>
   <tr>
+    <td width="50%"><img src="images/alerts.png" width="410" alt="Alerts page with severity, type, status and text filters, summary cards and an alert history table with Mark as Seen buttons"></td>
     <td width="50%"><img src="images/dashboard.png" width="410" alt="Live Dashboard with packet counters, live data badge, a port scan alert and top source IPs"></td>
-    <td width="50%"><img src="images/history.png" width="410" alt="Traffic History with protocol totals, transferred data and a per-minute traffic chart"></td>
   </tr>
   <tr>
+    <td align="center"><b>🔔 Alerts</b> — alert history with filters and seen status</td>
     <td align="center"><b>📡 Live Dashboard</b> — real-time packet counts, data mode and security alerts</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="images/history.png" width="410" alt="Traffic History with protocol totals, transferred data and a per-minute traffic chart"></td>
+    <td width="50%"><img src="images/exports.png" width="410" alt="Data Export page with packet CSV, alert CSV and PCAP download cards"></td>
+  </tr>
+  <tr>
     <td align="center"><b>🕒 Traffic History</b> — per-minute traffic chart and protocol totals</td>
+    <td align="center"><b>📤 Data Export</b> — CSV and PCAP downloads and database cleanup</td>
   </tr>
 </table>
 
@@ -92,14 +100,15 @@ If live packet capture cannot be started, the application detects the problem an
 | 🌐 Domain Visibility | Shows which domains each device connects to, from DNS lookups, HTTPS server names (SNI), and HTTP Host headers |
 | 🖥️ Device Identification | Names devices from DHCP and mDNS announcements and looks up the manufacturer from the MAC address (offline) |
 | 🚨 Threat Detection | Detects port scans, SYN floods, ICMP floods, high DNS traffic, and ARP spoofing |
+| 🔔 Alert History | Filters past alerts by time, severity, type, and source, and marks them as seen; the menu shows the number of unseen alerts |
 | 🎛️ Configurable Thresholds | Detection limits can be changed with environment variables |
 | 💾 SQLite Storage | Stores packet metadata, alerts, and device information |
-| 📤 CSV Export | Exports packet records and security alerts |
+| 📤 CSV Export | Exports packet records and security alerts, protected against spreadsheet formula injection |
 | 📦 PCAP Export | Exports recent raw packets for Wireshark analysis |
 | 🧹 Data Retention | Deletes old records automatically every hour or manually from the Export page |
 | 🩺 Capture Health Check | Detects capture failures and skips malformed packets without stopping |
-| 🔐 Local Security | Host validation, CSRF protection, and Content-Security-Policy |
-| 🧪 Automated Tests | 23 tests, run automatically with GitHub Actions |
+| 🔐 Local Security | Host validation, CSRF protection, and a strict Content-Security-Policy without inline scripts |
+| 🧪 Automated Tests | 59 tests plus formatting and lint checks, run automatically with GitHub Actions |
 | 📴 Offline Assets | Uses local Chart.js and Socket.IO files without CDN dependency |
 | 🧾 Rotating Logs | Prevents unlimited log file growth |
 | 🧪 Sample Mode | Provides demonstration data when live capture is unavailable |
@@ -115,6 +124,7 @@ If live packet capture cannot be started, the application detects the problem an
 | Packet Search | `/search` | Searches stored packet records using advanced filters |
 | Network Devices | `/devices` | Lists local devices with name, manufacturer, status, packet count, and top domains |
 | Domains | `/domains` | Shows top domains and per-device activity for the last hour, day, week, or month |
+| Alerts | `/alerts` | Lists past security alerts with filters and lets you mark them as seen |
 | Data Export | `/exports` | Downloads CSV and PCAP files and manages data retention |
 
 ---
@@ -126,7 +136,7 @@ If live packet capture cannot be started, the application detects the problem an
 3. Live TCP, UDP, ICMP, and total packet statistics are calculated.
 4. `DomainExtractor` reads domain names and `device_identity` reads device name announcements from the packets.
 5. `ThreatDetector` checks traffic against rule-based detection thresholds.
-6. A background loop writes packets, alerts, domains, and device names to SQLite in batches once per second, so slow disk access never blocks packet capture.
+6. A background loop writes packets, alerts, devices, domains, and device names to SQLite in batches once per second, so slow disk access never blocks packet capture. If the database cannot be written for a long time, the oldest pending records are dropped to limit memory use and the dashboard reports how many were lost.
 7. Flask provides web pages and JSON API endpoints.
 8. Flask-SocketIO sends live updates to the dashboard.
 9. Chart.js displays historical traffic information.
@@ -227,7 +237,7 @@ NetWatch stores the following packet metadata:
 
 It also stores:
 
-- Security alert type, severity, message, and source IP
+- Security alert type, severity, message, source IP, and whether it has been marked as seen
 - Detected device IP and MAC address
 - First-seen and last-seen timestamps
 - Packet count per device
@@ -292,8 +302,9 @@ PCAP files can be opened and analyzed using applications such as Wireshark.
 Netwatch/
 ├── .github/
 │   └── workflows/
-│       └── tests.yml          # CI: runs the tests on every push
+│       └── tests.yml          # CI: lint, format check, and tests on every push
 │
+├── alert_manager.py           # Alert filters and seen status
 ├── app.py                     # Flask routes, security, live update loop
 ├── database.py                # SQLite schema, migrations, history, cleanup
 ├── detector.py                # Rule-based threat detection
@@ -306,12 +317,17 @@ Netwatch/
 ├── packet_search.py           # Packet search filters
 ├── sniffer.py                 # Packet capture and live statistics
 ├── requirements.txt
+├── requirements-dev.txt       # Development tools (Ruff)
+├── ruff.toml                  # Formatting and lint settings
 ├── README.md
 │
 ├── images/                    # README screenshots
 │
 ├── static/
 │   ├── style.css
+│   ├── js/
+│   │   ├── common.js          # Shared helpers for all pages
+│   │   └── ...                # One script per page
 │   └── vendor/
 │       ├── chart.umd.min.js
 │       ├── socket.io.min.js
@@ -325,14 +341,17 @@ Netwatch/
 │   ├── search.html
 │   ├── devices.html
 │   ├── domains.html
+│   ├── alerts.html
 │   └── exports.html
 │
 └── tests/
+    ├── test_alerts.py
     ├── test_app.py
     ├── test_database.py
     ├── test_detector.py
     ├── test_device_identity.py
     ├── test_domains.py
+    ├── test_hardening.py
     └── test_sniffer.py
 ```
 
@@ -456,20 +475,30 @@ python -m unittest discover -s tests -v
 Expected result:
 
 ```text
-Ran 42 tests
+Ran 59 tests
 
 OK
 ```
 
-The tests use a temporary database and never modify `data/netwatch.db`. They also run automatically on GitHub Actions for every push and pull request.
+The tests use a temporary database and never modify `data/netwatch.db`. They also run automatically on GitHub Actions for every push and pull request, together with formatting and lint checks.
+
+To run the same code checks locally:
+
+```bash
+pip install -r requirements-dev.txt
+ruff format --check .
+ruff check .
+```
 
 | Area | Covered Behavior |
 |---|---|
-| Web application | Pages, JSON API endpoints, security headers, Host header validation, CSRF protection of the cleanup endpoint |
+| Web application | Pages, JSON API endpoints, security headers, Host header validation, CSRF protection of the cleanup and alert endpoints, templates without inline scripts |
 | Database | Packet search, CSV export, device tracking, retention cleanup, device packet counters, database migration, filling empty history minutes |
 | Threat detection | Port scan, SYN / ICMP / DNS floods, ARP spoofing, thresholds from environment variables, memory cleanup |
 | Packet capture | Sample mode, batch database writes, capture failure detection, malformed packets, IPv6 and ICMPv6 processing, ARP alerts, collecting domains and device names |
 | Domain visibility | Domain validation, TLS SNI parsing, split ClientHello reassembly, HTTP Host header, DNS queries, aggregation, filters, cleanup |
+| Alerts | Time, severity, type, status, and text filters, marking alerts as seen, migration of older databases |
+| Hardening | CSV formula injection, batch device writes outside the capture thread, pending record limit |
 | Device identification | Manufacturer lookup, private MAC detection, DHCP and mDNS hostnames, device names on the Devices page, this computer |
 
 ---
@@ -478,9 +507,10 @@ The tests use a temporary database and never modify `data/netwatch.db`. They als
 
 - The application listens only on `127.0.0.1`.
 - Requests are accepted only with a `127.0.0.1` or `localhost` Host header. This blocks DNS rebinding attacks that would otherwise let a malicious website read local NetWatch data.
-- The data cleanup endpoint accepts only JSON requests from the local dashboard, which blocks cross-site request forgery (CSRF).
+- Endpoints that change data (cleanup and marking alerts as seen) accept only JSON requests from the local dashboard, which blocks cross-site request forgery (CSRF).
 - Socket.IO connections are restricted to local application addresses.
-- A Content-Security-Policy header allows pages to load only local scripts and connect only to the local server.
+- A strict Content-Security-Policy header allows pages to load only local script and style files and connect only to the local server. Inline scripts are not allowed, which limits the impact of cross-site scripting (XSS).
+- Text values in CSV exports that start with `=`, `+`, `-`, or `@` are prefixed with `'`, so spreadsheet programs do not run them as formulas.
 - Additional browser security headers (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`) are enabled.
 - A random secret key is generated on every run unless `NETWATCH_SECRET_KEY` is provided.
 - Packet metadata, device names, and domain history are stored only locally in SQLite and old records are deleted automatically.
@@ -498,6 +528,7 @@ The tests use a temporary database and never modify `data/netwatch.db`. They als
 - Encrypted traffic payloads are not decrypted.
 - Threat detection is rule-based and may produce false positives.
 - Advanced attacks may not be detected.
+- Packet capture runs in Python with Scapy, which can miss packets on very busy networks (roughly thousands of packets per second). NetWatch is suited to home and lab networks, not high-speed links.
 - Device discovery currently supports IPv4 devices only.
 - Domains of other devices are only visible when NetWatch runs on a router, gateway, or mirrored switch port.
 - Domains are not visible for DNS over HTTPS, Encrypted Client Hello (ECH), and QUIC (HTTP/3) traffic.

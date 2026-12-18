@@ -52,13 +52,13 @@ h1 {
 .navigation-buttons {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: 8px;
     margin-top: 8px;
 }
 
 .navigation-link {
     display: inline-block;
-    padding: 10px 16px;
+    padding: 10px 12px;
     border: 1px solid #334155;
     border-radius: 10px;
     background-color: #1e293b;
