@@ -38,6 +38,21 @@
     </a>
 
     <a
+        href="{{ url_for('alerts_page') }}"
+        class="navigation-link{% if active_page == 'alerts' %} is-active{% endif %}"
+    >
+        Alerts
+        {% if new_alert_count %}
+            <span
+                class="navigation-count"
+                title="Alerts not marked as seen"
+            >
+                {{ new_alert_count if new_alert_count < 100 else "99+" }}
+            </span>
+        {% endif %}
+    </a>
+
+    <a
         href="{{ url_for('exports_page') }}"
         class="navigation-link{% if active_page == 'exports' %} is-active{% endif %}"
     >

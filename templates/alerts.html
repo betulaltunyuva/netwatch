@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>NetWatch - Alerts</title>
+
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='style.css') }}"
+    >
+</head>
+
+<body>
+
+    <div class="container">
+
+        <!-- Sayfa başlığı -->
+        <div class="page-header">
+
+            <div>
+                <h1>NetWatch</h1>
+
+                <p class="subtitle">
+                    Security Alerts
+                </p>
+            </div>
+
+            {% set active_page = "alerts" %}
+            {% include "_navigation.html" %}
+
+        </div>
+
+        <!-- Zaman aralığı seçimi -->
+        <div class="history-toolbar">
+
+            <div class="time-range-buttons">
+
+                <button
+                    type="button"
+                    class="time-range-button"
+                    data-minutes="60"
+                >
+                    Last 1 Hour
+                </button>
+
+                <button
+                    type="button"
+                    class="time-range-button is-active"
+                    data-minutes="1440"
+                >
+                    Last 24 Hours
+                </button>
+
+                <button
+                    type="button"
+                    class="time-range-button"
+                    data-minutes="10080"
+                >
+                    Last 7 Days
+                </button>
+
+                <button
+                    type="button"
+                    class="time-range-button"
+                    data-minutes="43200"
+                >
+                    Last 30 Days
+                </button>
+
+            </div>
+
+            <div
+                id="alerts-status"
+                class="history-status"
+            >
+                Loading alerts...
+            </div>
+
+        </div>
+
+        <!-- Filtreler -->
+        <div class="search-panel">
+
+            <h2>Filters</h2>
+
+            <form id="alert-filter-form">
+
+                <div class="search-grid">
+
+                    <!-- Önem seviyesi -->
+                    <div class="form-group">
+
+                        <label for="severity-filter">
+                            Severity
+                        </label>
+
+                        <select
+                            id="severity-filter"
+                            name="severity"
+                        >
+                            <option value="">All Severities</option>
+                            <option value="CRITICAL">Critical</option>
+                            <option value="HIGH">High</option>
+                            <option value="MEDIUM">Medium</option>
+                            <option value="LOW">Low</option>
+                        </select>
+
+                    </div>
+
+                    <!-- Uyarı türü -->
+                    <div class="form-group">
+
+                        <label for="type-filter">
+                            Alert Type
+                        </label>
+
+                        <select
+                            id="type-filter"
+                            name="alert_type"
+                        >
+                            <option value="">All Types</option>
+                        </select>
+
+                    </div>
+
+                    <!-- Durum -->
+                    <div class="form-group">
+
+                        <label for="status-filter">
+                            Status
+                        </label>
+
+                        <select
+                            id="status-filter"
+                            name="status"
+                        >
+                            <option value="all">All Alerts</option>
+                            <option value="new">New Only</option>
+                            <option value="seen">Seen Only</option>
+                        </select>
+
+                    </div>
+
+                    <!-- IP veya mesaj arama -->
+                    <div class="form-group">
+
+                        <label for="alert-search">
+                            Source IP or Message
+                        </label>
+
+                        <input
+                            id="alert-search"
+                            name="search"
+                            type="text"
+                            maxlength="100"
+                            placeholder="Example: 192.168.1.35"
+                        >
+
+                    </div>
+
+                </div>
+
+                <!-- Form düğmeleri -->
+                <div class="form-actions">
+
+                    <button
+                        type="submit"
+                        class="primary-button"
+                    >
+                        Apply Filters
+                    </button>
+
+                    <button
+                        type="button"
+                        class="secondary-button"
+                        id="clear-filters"
+                    >
+                        Clear Filters
+                    </button>
+
+                </div>
+
+            </form>
+
+        </div>
+
+        <!-- Özet kartları -->
+        <div class="cards">
+
+            <div class="card">
+                <h3>Total Alerts</h3>
+
+                <p id="total-alerts">
+                    0
+                </p>
+            </div>
+
+            <div class="card">
+                <h3>New Alerts</h3>
+
+                <p id="new-alerts">
+                    0
+                </p>
+            </div>
+
+            <div class="card">
+                <h3>High and Critical</h3>
+
+                <p id="high-alerts">
+                    0
+                </p>
+            </div>
+
+            <div class="card">
+                <h3>Source IPs</h3>
+
+                <p id="alert-sources">
+                    0
+                </p>
+            </div>
+
+        </div>
+
+        <!-- Uyarı listesi -->
+        <div class="top-sources-box">
+
+            <div class="section-header">
+
+                <div>
+                    <h2>Alert History</h2>
+
+                    <p
+                        id="alert-list-description"
+                        class="section-description"
+                    >
+                        Most recent alerts first.
+                    </p>
+                </div>
+
+                <button
+                    type="button"
+                    class="secondary-button"
+                    id="acknowledge-all"
+                >
+                    Mark All as Seen
+                </button>
+
+            </div>
+
+            <div class="table-wrapper">
+
+                <table class="stats-table">
+
+                    <thead>
+                        <tr>
+                            <th>Time</th>
+                            <th>Severity</th>
+                            <th>Alert Type</th>
+                            <th>Source IP</th>
+                            <th>Message</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="alerts-body">
+
+                        <tr>
+                            <td colspan="6">
+                                Loading alerts...
+                            </td>
+                        </tr>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </div>
+
+        <!-- Bilgilendirme alanı -->
+        <div class="device-information-box">
+
+            <h2>About Alerts</h2>
+
+            <p>
+                Alerts are created when traffic matches a detection
+                rule, such as many ports targeted in a short time
+                (port scan), a burst of TCP SYN or ICMP packets
+                (flood), or a device claiming another device's IP
+                address (ARP spoofing). Thresholds are simple, so an
+                alert is a signal to look closer, not proof of an
+                attack. Mark alerts as seen once you have checked
+                them; older alerts are removed by the retention
+                setting.
+            </p>
+
+        </div>
+
+    </div>
+
+    <script src="{{ url_for('static', filename='js/common.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/alerts.js') }}"></script>
+
+</body>
+
+</html>

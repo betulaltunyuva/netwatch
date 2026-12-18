@@ -91,7 +91,8 @@ def init_database():
                     ),
                 message TEXT NOT NULL,
                 source_ip TEXT,
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                acknowledged INTEGER NOT NULL DEFAULT 0
             );
 
             CREATE TABLE IF NOT EXISTS devices (
@@ -159,6 +160,10 @@ def init_database():
         )
 
         migrate_device_hostname(
+            connection
+        )
+
+        migrate_alert_acknowledged(
             connection
         )
 
@@ -230,6 +235,26 @@ def migrate_device_hostname(connection):
             connection.execute(
                 f"ALTER TABLE devices ADD COLUMN {column_name} TEXT"
             )
+
+
+def migrate_alert_acknowledged(connection):
+    """
+    Eski veritabanlarına uyarının görülüp
+    görülmediğini tutan sütunu ekler.
+    """
+
+    columns = {
+        row["name"]
+        for row in connection.execute(
+            "PRAGMA table_info(alerts)"
+        )
+    }
+
+    if "acknowledged" not in columns:
+        connection.execute(
+            "ALTER TABLE alerts ADD COLUMN "
+            "acknowledged INTEGER NOT NULL DEFAULT 0"
+        )
 
 
 def recalculate_device_packet_counts(connection):

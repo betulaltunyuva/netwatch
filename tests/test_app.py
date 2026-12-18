@@ -65,6 +65,7 @@ class AppRouteTests(unittest.TestCase):
             "/search",
             "/devices",
             "/domains",
+            "/alerts",
             "/exports"
         )
 
@@ -90,6 +91,7 @@ class AppRouteTests(unittest.TestCase):
             "/api/packets/search?limit=10",
             "/api/devices",
             "/api/domains?minutes=60&search=example",
+            "/api/alerts?minutes=60&severity=HIGH&status=new",
             "/api/exports/info"
         )
 

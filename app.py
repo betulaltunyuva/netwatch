@@ -14,6 +14,12 @@ from flask import (
 
 from flask_socketio import SocketIO
 
+from alert_manager import (
+    acknowledge_alerts,
+    get_alerts_data,
+    get_new_alert_count
+)
+
 from database import (
     cleanup_old_records,
     get_history_data,
@@ -180,6 +186,44 @@ def add_security_headers(response):
     return response
 
 
+def require_local_json_request():
+    """
+    Veriyi değiştiren istekleri yalnızca bu uygulamanın
+    kendi sayfalarından kabul eder.
+
+    Başka bir web sitesinin tarayıcı üzerinden form
+    göndererek veri değiştirmesini (CSRF) engeller.
+    Sitelerarası JSON istekleri tarayıcının CORS
+    kontrolüne takılır.
+    """
+
+    if not request.is_json:
+        abort(
+            415,
+            description="Requests must use application/json."
+        )
+
+    origin = request.headers.get("Origin")
+
+    if origin is not None and origin not in ALLOWED_ORIGINS:
+        abort(
+            403,
+            description="Cross-origin requests are not allowed."
+        )
+
+
+@app.context_processor
+def add_new_alert_count():
+    """Menüdeki uyarı sayısı için görülmemiş uyarıları sayar."""
+
+    try:
+        return {"new_alert_count": get_new_alert_count()}
+
+    except Exception:
+        logger.exception("New alert count could not be read")
+        return {"new_alert_count": 0}
+
+
 @app.route("/")
 def home():
     """Canlı ağ izleme sayfasını açar."""
@@ -342,6 +386,58 @@ def domains_api():
     )
 
 
+@app.route("/alerts")
+def alerts_page():
+    """Güvenlik uyarıları sayfasını açar."""
+
+    return render_template(
+        "alerts.html"
+    )
+
+
+@app.route("/api/alerts")
+def alerts_api():
+    """
+    Güvenlik uyarılarını filtrelere göre
+    JSON olarak döndürür.
+    """
+
+    return jsonify(
+        get_alerts_data(
+            minutes=request.args.get("minutes", default=1440),
+            severity=request.args.get("severity", default=""),
+            alert_type=request.args.get("alert_type", default=""),
+            status=request.args.get("status", default="all"),
+            search=request.args.get("search", default=""),
+            limit=request.args.get("limit", default=200)
+        )
+    )
+
+
+@app.post("/api/alerts/acknowledge")
+def acknowledge_alerts_api():
+    """
+    Seçilen uyarıları veya görülmemiş bütün
+    uyarıları "görüldü" olarak işaretler.
+    """
+
+    require_local_json_request()
+
+    request_data = request.get_json(silent=True) or {}
+
+    acknowledged = acknowledge_alerts(
+        alert_ids=request_data.get("ids"),
+        acknowledge_all=request_data.get("all") is True
+    )
+
+    return jsonify(
+        {
+            "acknowledged": acknowledged,
+            "new_alerts": get_new_alert_count()
+        }
+    )
+
+
 @app.route("/exports")
 def exports_page():
     """Dışa aktarma sayfasını açar."""
@@ -378,34 +474,7 @@ def cleanup_data_api():
     güvenlik uyarısı kayıtlarını temizler.
     """
 
-    # Başka bir web sitesinin tarayıcı üzerinden
-    # form göndererek kayıtları silmesini (CSRF)
-    # engeller. Sitelerarası JSON istekleri
-    # tarayıcının CORS kontrolüne takılır.
-    if not request.is_json:
-        abort(
-            415,
-            description=(
-                "Cleanup requests must use "
-                "application/json."
-            )
-        )
-
-    origin = request.headers.get(
-        "Origin"
-    )
-
-    if (
-        origin is not None
-        and origin not in ALLOWED_ORIGINS
-    ):
-        abort(
-            403,
-            description=(
-                "Cross-origin cleanup requests "
-                "are not allowed."
-            )
-        )
+    require_local_json_request()
 
     request_data = request.get_json(
         silent=True
