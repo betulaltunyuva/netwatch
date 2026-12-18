@@ -2,13 +2,7 @@ from datetime import datetime
 
 from database import get_connection
 
-
-ALLOWED_PROTOCOLS = {
-    "TCP",
-    "UDP",
-    "ICMP",
-    "OTHER"
-}
+ALLOWED_PROTOCOLS = {"TCP", "UDP", "ICMP", "OTHER"}
 
 
 def normalize_ip_search(value):
@@ -47,10 +41,7 @@ def normalize_port(value):
     geçerli bir sayı olmasını sağlar.
     """
 
-    if value in (
-        None,
-        ""
-    ):
+    if value in (None, ""):
         return None
 
     try:
@@ -76,10 +67,7 @@ def normalize_limit(value):
     except (TypeError, ValueError):
         limit = 100
 
-    return max(
-        10,
-        min(limit, 500)
-    )
+    return max(10, min(limit, 500))
 
 
 def normalize_datetime(value, is_end=False):
@@ -97,15 +85,11 @@ def normalize_datetime(value, is_end=False):
 
     date_value = str(value).strip()
 
-    date_value = date_value.replace(
-        "T",
-        " "
-    )
+    date_value = date_value.replace("T", " ")
 
     # Saniye yazılmadıysa başlangıç için 00,
     # bitiş için 59 ekler.
     if len(date_value) == 16:
-
         if is_end:
             date_value += ":59"
 
@@ -113,14 +97,9 @@ def normalize_datetime(value, is_end=False):
             date_value += ":00"
 
     try:
-        parsed_date = datetime.strptime(
-            date_value,
-            "%Y-%m-%d %H:%M:%S"
-        )
+        parsed_date = datetime.strptime(date_value, "%Y-%m-%d %H:%M:%S")
 
-        return parsed_date.strftime(
-            "%Y-%m-%d %H:%M:%S"
-        )
+        return parsed_date.strftime("%Y-%m-%d %H:%M:%S")
 
     except ValueError:
         return None
@@ -132,7 +111,7 @@ def build_packet_filters(
     protocol="",
     port=None,
     start_time=None,
-    end_time=None
+    end_time=None,
 ):
     """
     Filtrelere göre güvenli SQL koşulları oluşturur.
@@ -141,61 +120,35 @@ def build_packet_filters(
     conditions = []
     parameters = []
 
-    normalized_source_ip = normalize_ip_search(
-        source_ip
-    )
+    normalized_source_ip = normalize_ip_search(source_ip)
 
-    normalized_destination_ip = normalize_ip_search(
-        destination_ip
-    )
+    normalized_destination_ip = normalize_ip_search(destination_ip)
 
-    normalized_protocol = normalize_protocol(
-        protocol
-    )
+    normalized_protocol = normalize_protocol(protocol)
 
-    normalized_port = normalize_port(
-        port
-    )
+    normalized_port = normalize_port(port)
 
-    normalized_start_time = normalize_datetime(
-        start_time,
-        is_end=False
-    )
+    normalized_start_time = normalize_datetime(start_time, is_end=False)
 
-    normalized_end_time = normalize_datetime(
-        end_time,
-        is_end=True
-    )
+    normalized_end_time = normalize_datetime(end_time, is_end=True)
 
     # Kaynak IP filtresi.
     if normalized_source_ip:
-        conditions.append(
-            "source_ip LIKE ?"
-        )
+        conditions.append("source_ip LIKE ?")
 
-        parameters.append(
-            f"%{normalized_source_ip}%"
-        )
+        parameters.append(f"%{normalized_source_ip}%")
 
     # Hedef IP filtresi.
     if normalized_destination_ip:
-        conditions.append(
-            "destination_ip LIKE ?"
-        )
+        conditions.append("destination_ip LIKE ?")
 
-        parameters.append(
-            f"%{normalized_destination_ip}%"
-        )
+        parameters.append(f"%{normalized_destination_ip}%")
 
     # Protokol filtresi.
     if normalized_protocol:
-        conditions.append(
-            "protocol = ?"
-        )
+        conditions.append("protocol = ?")
 
-        parameters.append(
-            normalized_protocol
-        )
+        parameters.append(normalized_protocol)
 
     # Kaynak veya hedef port filtresi.
     if normalized_port is not None:
@@ -208,38 +161,22 @@ def build_packet_filters(
             """
         )
 
-        parameters.extend(
-            [
-                normalized_port,
-                normalized_port
-            ]
-        )
+        parameters.extend([normalized_port, normalized_port])
 
     # Başlangıç tarihi filtresi.
     if normalized_start_time:
-        conditions.append(
-            "captured_at >= ?"
-        )
+        conditions.append("captured_at >= ?")
 
-        parameters.append(
-            normalized_start_time
-        )
+        parameters.append(normalized_start_time)
 
     # Bitiş tarihi filtresi.
     if normalized_end_time:
-        conditions.append(
-            "captured_at <= ?"
-        )
+        conditions.append("captured_at <= ?")
 
-        parameters.append(
-            normalized_end_time
-        )
+        parameters.append(normalized_end_time)
 
     if conditions:
-        where_sql = (
-            "WHERE " +
-            " AND ".join(conditions)
-        )
+        where_sql = "WHERE " + " AND ".join(conditions)
 
     else:
         where_sql = ""
@@ -253,11 +190,7 @@ def build_packet_filters(
         "end_time": normalized_end_time,
     }
 
-    return (
-        where_sql,
-        parameters,
-        normalized_filters
-    )
+    return (where_sql, parameters, normalized_filters)
 
 
 def search_packets(
@@ -267,7 +200,7 @@ def search_packets(
     port=None,
     start_time=None,
     end_time=None,
-    limit=100
+    limit=100,
 ):
     """
     Girilen filtrelere göre paketleri arar.
@@ -275,21 +208,15 @@ def search_packets(
     Sonuçlarla birlikte paket özetini de döndürür.
     """
 
-    normalized_limit = normalize_limit(
-        limit
-    )
+    normalized_limit = normalize_limit(limit)
 
-    (
-        where_sql,
-        parameters,
-        normalized_filters
-    ) = build_packet_filters(
+    (where_sql, parameters, normalized_filters) = build_packet_filters(
         source_ip=source_ip,
         destination_ip=destination_ip,
         protocol=protocol,
         port=port,
         start_time=start_time,
-        end_time=end_time
+        end_time=end_time,
     )
 
     summary_query = f"""
@@ -357,27 +284,15 @@ def search_packets(
     """
 
     with get_connection() as connection:
-        summary_row = connection.execute(
-            summary_query,
-            parameters
-        ).fetchone()
+        summary_row = connection.execute(summary_query, parameters).fetchone()
 
         packet_rows = connection.execute(
-            packets_query,
-            parameters + [normalized_limit]
+            packets_query, parameters + [normalized_limit]
         ).fetchall()
 
     return {
         "filters": normalized_filters,
-
         "limit": normalized_limit,
-
-        "summary": dict(
-            summary_row
-        ),
-
-        "packets": [
-            dict(row)
-            for row in packet_rows
-        ],
+        "summary": dict(summary_row),
+        "packets": [dict(row) for row in packet_rows],
     }

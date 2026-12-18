@@ -7,11 +7,7 @@ from device_identity import (
     get_this_computer,
     is_randomized_mac,
 )
-from domain_manager import (
-    get_device_label,
-    get_top_domains_by_device
-)
-
+from domain_manager import get_device_label, get_top_domains_by_device
 
 # Bir cihazın kaç saniye boyunca
 # çevrimiçi kabul edileceğini belirler.
@@ -25,9 +21,7 @@ def is_local_ip(ip_value):
     """
 
     try:
-        parsed_ip = ip_address(
-            str(ip_value).strip()
-        )
+        parsed_ip = ip_address(str(ip_value).strip())
 
     except ValueError:
         return False
@@ -49,9 +43,7 @@ def normalize_mac_address(mac_address):
     if not mac_address:
         return None
 
-    clean_mac = str(
-        mac_address
-    ).strip().upper()
+    clean_mac = str(mac_address).strip().upper()
 
     if not clean_mac:
         return None
@@ -65,31 +57,18 @@ def normalize_seen_time(seen_at):
     """
 
     if not seen_at:
-        return datetime.now().strftime(
-            "%Y-%m-%d %H:%M:%S"
-        )
+        return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     try:
-        parsed_time = datetime.strptime(
-            str(seen_at),
-            "%Y-%m-%d %H:%M:%S"
-        )
+        parsed_time = datetime.strptime(str(seen_at), "%Y-%m-%d %H:%M:%S")
 
-        return parsed_time.strftime(
-            "%Y-%m-%d %H:%M:%S"
-        )
+        return parsed_time.strftime("%Y-%m-%d %H:%M:%S")
 
     except ValueError:
-        return datetime.now().strftime(
-            "%Y-%m-%d %H:%M:%S"
-        )
+        return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
-def register_device(
-    ip_value,
-    mac_address=None,
-    seen_at=None
-):
+def register_device(ip_value, mac_address=None, seen_at=None):
     """
     Yerel ağdaki cihazı veritabanına kaydeder.
 
@@ -223,7 +202,7 @@ def save_device_hostnames(hostnames):
                     excluded.last_seen
                 )
             """,
-            rows
+            rows,
         )
 
     return len(rows)
@@ -236,17 +215,12 @@ def calculate_device_status(last_seen):
     """
 
     try:
-        last_seen_time = datetime.strptime(
-            last_seen,
-            "%Y-%m-%d %H:%M:%S"
-        )
+        last_seen_time = datetime.strptime(last_seen, "%Y-%m-%d %H:%M:%S")
 
     except (TypeError, ValueError):
         return "Offline"
 
-    passed_seconds = (
-        datetime.now() - last_seen_time
-    ).total_seconds()
+    passed_seconds = (datetime.now() - last_seen_time).total_seconds()
 
     if passed_seconds <= ONLINE_TIMEOUT_SECONDS:
         return "Online"
@@ -286,32 +260,19 @@ def get_devices():
     for row in rows:
         device = dict(row)
 
-        device["status"] = calculate_device_status(
-            device["last_seen"]
-        )
+        device["status"] = calculate_device_status(device["last_seen"])
 
-        device["vendor"] = describe_vendor(
-            device["mac_address"]
-        )
+        device["vendor"] = describe_vendor(device["mac_address"])
 
-        device["randomized_mac"] = is_randomized_mac(
-            device["mac_address"]
-        )
+        device["randomized_mac"] = is_randomized_mac(device["mac_address"])
 
-        device["is_this_computer"] = (
-            device["ip_address"] in this_computer["addresses"]
-        )
+        device["is_this_computer"] = device["ip_address"] in this_computer["addresses"]
 
         device["name"] = get_device_label(
-            device["ip_address"],
-            device["hostname"],
-            device["mac_address"]
+            device["ip_address"], device["hostname"], device["mac_address"]
         )
 
-        device["top_domains"] = top_domains.get(
-            device["ip_address"],
-            []
-        )
+        device["top_domains"] = top_domains.get(device["ip_address"], [])
 
         devices.append(device)
 
@@ -329,15 +290,9 @@ def get_device_summary(devices=None):
 
     total_devices = len(devices)
 
-    online_devices = sum(
-        1
-        for device in devices
-        if device["status"] == "Online"
-    )
+    online_devices = sum(1 for device in devices if device["status"] == "Online")
 
-    offline_devices = (
-        total_devices - online_devices
-    )
+    offline_devices = total_devices - online_devices
 
     return {
         "total_devices": total_devices,
@@ -355,13 +310,7 @@ def get_devices_data():
     devices = get_devices()
 
     return {
-        "summary": get_device_summary(
-            devices
-        ),
-
+        "summary": get_device_summary(devices),
         "devices": devices,
-
-        "updated_at": datetime.now().strftime(
-            "%Y-%m-%d %H:%M:%S"
-        ),
+        "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     }

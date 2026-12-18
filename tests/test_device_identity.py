@@ -6,27 +6,17 @@ from pathlib import Path
 from unittest.mock import patch
 
 import database
-
 from device_identity import (
     describe_vendor,
     extract_hostnames,
     get_mac_vendor,
     is_randomized_mac,
-    normalize_hostname
+    normalize_hostname,
 )
-
-from device_manager import (
-    get_devices_data,
-    register_device,
-    save_device_hostnames
-)
-
+from device_manager import get_devices_data, register_device, save_device_hostnames
 from domain_manager import get_period_start, save_domain_visits
 
-
-SCAPY_AVAILABLE = (
-    importlib.util.find_spec("scapy") is not None
-)
+SCAPY_AVAILABLE = importlib.util.find_spec("scapy") is not None
 
 BROADCAST_MAC = "ff:ff:ff:ff:ff:ff"
 
@@ -41,17 +31,13 @@ class DeviceIdentityTests(unittest.TestCase):
 
     @unittest.skipUnless(SCAPY_AVAILABLE, "Scapy is not installed.")
     def test_vendor_lookup(self):
-        self.assertEqual(
-            get_mac_vendor("3c:22:fb:00:00:01"),
-            "Apple, Inc."
-        )
+        self.assertEqual(get_mac_vendor("3c:22:fb:00:00:01"), "Apple, Inc.")
 
         self.assertIsNone(get_mac_vendor("AA:BB:CC:DD:EE:FF"))
         self.assertIsNone(get_mac_vendor(None))
 
         self.assertEqual(
-            describe_vendor("02:11:22:33:44:55"),
-            "Private (randomized) MAC"
+            describe_vendor("02:11:22:33:44:55"), "Private (randomized) MAC"
         )
 
     def test_normalize_hostname(self):
@@ -66,10 +52,7 @@ class DeviceIdentityTests(unittest.TestCase):
 
         for value, expected in cases.items():
             with self.subTest(value=value):
-                self.assertEqual(
-                    normalize_hostname(value),
-                    expected
-                )
+                self.assertEqual(normalize_hostname(value), expected)
 
 
 @unittest.skipUnless(SCAPY_AVAILABLE, "Scapy is not installed.")
@@ -97,7 +80,7 @@ class HostnamePacketTests(unittest.TestCase):
 
         self.assertEqual(
             extract_hostnames(packet),
-            [("192.168.1.40", "DESKTOP-ABC", "DHCP", "AA:BB:CC:DD:EE:01")]
+            [("192.168.1.40", "DESKTOP-ABC", "DHCP", "AA:BB:CC:DD:EE:01")],
         )
 
     def test_mdns_announcement_hostname(self):
@@ -115,21 +98,18 @@ class HostnamePacketTests(unittest.TestCase):
                         DNSRR(
                             rrname="Living-Room-TV._googlecast._tcp.local.",
                             type="TXT",
-                            rdata=b"id=1"
+                            rdata=b"id=1",
                         ),
                         DNSRR(
-                            rrname="Betuls-iPhone.local.",
-                            type="A",
-                            rdata="192.168.1.9"
+                            rrname="Betuls-iPhone.local.", type="A", rdata="192.168.1.9"
                         ),
-                    ]
+                    ],
                 )
             )
         )
 
         self.assertEqual(
-            extract_hostnames(packet),
-            [("192.168.1.9", "Betuls-iPhone", "mDNS", None)]
+            extract_hostnames(packet), [("192.168.1.9", "Betuls-iPhone", "mDNS", None)]
         )
 
 
@@ -195,11 +175,10 @@ class DeviceNameStorageTests(unittest.TestCase):
 
         with patch(
             "domain_manager.get_this_computer",
-            return_value={"hostname": "MY-PC", "addresses": frozenset()}
+            return_value={"hostname": "MY-PC", "addresses": frozenset()},
         ):
             devices = {
-                device["ip_address"]: device
-                for device in get_devices_data()["devices"]
+                device["ip_address"]: device for device in get_devices_data()["devices"]
             }
 
         iphone = devices["192.168.1.9"]

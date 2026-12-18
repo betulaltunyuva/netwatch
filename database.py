@@ -3,15 +3,11 @@ import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
 
-
 BASE_DIR = Path(__file__).resolve().parent
 
 # Veritabanı klasörü NETWATCH_DATA_DIR ortam
 # değişkeniyle değiştirilebilir.
-DATA_DIR = Path(
-    os.environ.get("NETWATCH_DATA_DIR", "").strip()
-    or BASE_DIR / "data"
-)
+DATA_DIR = Path(os.environ.get("NETWATCH_DATA_DIR", "").strip() or BASE_DIR / "data")
 DATABASE_PATH = DATA_DIR / "netwatch.db"
 
 
@@ -36,22 +32,13 @@ class ClosingConnection(sqlite3.Connection):
 def get_connection():
     """SQLite veritabanına bağlantı oluşturur."""
 
-    DATA_DIR.mkdir(
-        parents=True,
-        exist_ok=True
-    )
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
 
-    connection = sqlite3.connect(
-        DATABASE_PATH,
-        timeout=10,
-        factory=ClosingConnection
-    )
+    connection = sqlite3.connect(DATABASE_PATH, timeout=10, factory=ClosingConnection)
 
     connection.row_factory = sqlite3.Row
 
-    connection.execute(
-        "PRAGMA busy_timeout = 10000"
-    )
+    connection.execute("PRAGMA busy_timeout = 10000")
 
     return connection
 
@@ -60,9 +47,7 @@ def init_database():
     """NetWatch için gerekli tabloları ve indeksleri oluşturur."""
 
     with get_connection() as connection:
-        connection.execute(
-            "PRAGMA journal_mode = WAL"
-        )
+        connection.execute("PRAGMA journal_mode = WAL")
 
         connection.executescript(
             """
@@ -155,17 +140,11 @@ def init_database():
             """
         )
 
-        migrate_device_packet_count(
-            connection
-        )
+        migrate_device_packet_count(connection)
 
-        migrate_device_hostname(
-            connection
-        )
+        migrate_device_hostname(connection)
 
-        migrate_alert_acknowledged(
-            connection
-        )
+        migrate_alert_acknowledged(connection)
 
 
 # Bir cihazın kaynak veya hedef olduğu paketleri sayar.
@@ -193,12 +172,7 @@ def migrate_device_packet_count(connection):
     ve mevcut paketlerden ilk değerleri hesaplar.
     """
 
-    columns = {
-        row["name"]
-        for row in connection.execute(
-            "PRAGMA table_info(devices)"
-        )
-    }
+    columns = {row["name"] for row in connection.execute("PRAGMA table_info(devices)")}
 
     if "packet_count" in columns:
         return
@@ -210,9 +184,7 @@ def migrate_device_packet_count(connection):
         """
     )
 
-    recalculate_device_packet_counts(
-        connection
-    )
+    recalculate_device_packet_counts(connection)
 
 
 def migrate_device_hostname(connection):
@@ -220,21 +192,11 @@ def migrate_device_hostname(connection):
     Eski veritabanlarına cihaz adı sütunlarını ekler.
     """
 
-    columns = {
-        row["name"]
-        for row in connection.execute(
-            "PRAGMA table_info(devices)"
-        )
-    }
+    columns = {row["name"] for row in connection.execute("PRAGMA table_info(devices)")}
 
-    for column_name in (
-        "hostname",
-        "hostname_source"
-    ):
+    for column_name in ("hostname", "hostname_source"):
         if column_name not in columns:
-            connection.execute(
-                f"ALTER TABLE devices ADD COLUMN {column_name} TEXT"
-            )
+            connection.execute(f"ALTER TABLE devices ADD COLUMN {column_name} TEXT")
 
 
 def migrate_alert_acknowledged(connection):
@@ -243,17 +205,11 @@ def migrate_alert_acknowledged(connection):
     görülmediğini tutan sütunu ekler.
     """
 
-    columns = {
-        row["name"]
-        for row in connection.execute(
-            "PRAGMA table_info(alerts)"
-        )
-    }
+    columns = {row["name"] for row in connection.execute("PRAGMA table_info(alerts)")}
 
     if "acknowledged" not in columns:
         connection.execute(
-            "ALTER TABLE alerts ADD COLUMN "
-            "acknowledged INTEGER NOT NULL DEFAULT 0"
+            "ALTER TABLE alerts ADD COLUMN acknowledged INTEGER NOT NULL DEFAULT 0"
         )
 
 
@@ -283,14 +239,10 @@ def count_packets_by_ip(packets):
         source_ip = packet["source_ip"]
         destination_ip = packet["destination_ip"]
 
-        counts[source_ip] = (
-            counts.get(source_ip, 0) + 1
-        )
+        counts[source_ip] = counts.get(source_ip, 0) + 1
 
         if destination_ip != source_ip:
-            counts[destination_ip] = (
-                counts.get(destination_ip, 0) + 1
-            )
+            counts[destination_ip] = counts.get(destination_ip, 0) + 1
 
     return counts
 
@@ -323,7 +275,7 @@ def save_packets(packets):
                 :packet_length
             )
             """,
-            packets
+            packets,
         )
 
         # Cihaz sayfasının her açılışta bütün paket
@@ -338,9 +290,8 @@ def save_packets(packets):
             """,
             [
                 (count, ip_value)
-                for ip_value, count
-                in count_packets_by_ip(packets).items()
-            ]
+                for ip_value, count in count_packets_by_ip(packets).items()
+            ],
         )
 
 
@@ -368,7 +319,7 @@ def save_alerts(alerts):
                 :created_at
             )
             """,
-            alerts
+            alerts,
         )
 
 
@@ -412,10 +363,7 @@ def normalize_minutes(minutes):
     except (TypeError, ValueError):
         minutes = 60
 
-    return max(
-        1,
-        min(minutes, 1440)
-    )
+    return max(1, min(minutes, 1440))
 
 
 def get_traffic_history(minutes=60):
@@ -467,16 +415,10 @@ def get_traffic_history(minutes=60):
 
             ORDER BY time_label ASC
             """,
-            (time_modifier,)
+            (time_modifier,),
         ).fetchall()
 
-    return fill_missing_minutes(
-        [
-            dict(row)
-            for row in rows
-        ],
-        minutes
-    )
+    return fill_missing_minutes([dict(row) for row in rows], minutes)
 
 
 def fill_missing_minutes(timeline, minutes, now=None):
@@ -489,23 +431,16 @@ def fill_missing_minutes(timeline, minutes, now=None):
     if now is None:
         now = datetime.now()
 
-    rows_by_label = {
-        row["time_label"]: row
-        for row in timeline
-    }
+    rows_by_label = {row["time_label"]: row for row in timeline}
 
-    current_minute = now.replace(
-        second=0,
-        microsecond=0
-    )
+    current_minute = now.replace(second=0, microsecond=0)
 
     filled_timeline = []
 
     for offset in range(minutes, -1, -1):
-        time_label = (
-            current_minute
-            - timedelta(minutes=offset)
-        ).strftime("%Y-%m-%d %H:%M")
+        time_label = (current_minute - timedelta(minutes=offset)).strftime(
+            "%Y-%m-%d %H:%M"
+        )
 
         filled_timeline.append(
             rows_by_label.get(
@@ -516,7 +451,7 @@ def fill_missing_minutes(timeline, minutes, now=None):
                     "tcp_packets": 0,
                     "udp_packets": 0,
                     "icmp_packets": 0,
-                }
+                },
             )
         )
 
@@ -581,7 +516,7 @@ def get_history_summary(minutes=60):
                 ?
             )
             """,
-            (time_modifier,)
+            (time_modifier,),
         ).fetchone()
 
         return dict(row)
@@ -598,10 +533,7 @@ def get_recent_packets(minutes=60, limit=100):
     except (TypeError, ValueError):
         limit = 100
 
-    limit = max(
-        1,
-        min(limit, 500)
-    )
+    limit = max(1, min(limit, 500))
 
     time_modifier = f"-{minutes} minutes"
 
@@ -630,16 +562,10 @@ def get_recent_packets(minutes=60, limit=100):
 
             LIMIT ?
             """,
-            (
-                time_modifier,
-                limit
-            )
+            (time_modifier, limit),
         ).fetchall()
 
-        return [
-            dict(row)
-            for row in rows
-        ]
+        return [dict(row) for row in rows]
 
 
 def get_recent_alerts(minutes=60, limit=50):
@@ -656,10 +582,7 @@ def get_recent_alerts(minutes=60, limit=50):
     except (TypeError, ValueError):
         limit = 50
 
-    limit = max(
-        1,
-        min(limit, 100)
-    )
+    limit = max(1, min(limit, 100))
 
     time_modifier = f"-{minutes} minutes"
 
@@ -686,16 +609,10 @@ def get_recent_alerts(minutes=60, limit=50):
 
             LIMIT ?
             """,
-            (
-                time_modifier,
-                limit
-            )
+            (time_modifier, limit),
         ).fetchall()
 
-        return [
-            dict(row)
-            for row in rows
-        ]
+        return [dict(row) for row in rows]
 
 
 def get_history_data(minutes=60):
@@ -710,14 +627,8 @@ def get_history_data(minutes=60):
         "minutes": minutes,
         "summary": get_history_summary(minutes),
         "timeline": get_traffic_history(minutes),
-        "packets": get_recent_packets(
-            minutes=minutes,
-            limit=100
-        ),
-        "alerts": get_recent_alerts(
-            minutes=minutes,
-            limit=50
-        ),
+        "packets": get_recent_packets(minutes=minutes, limit=100),
+        "alerts": get_recent_alerts(minutes=minutes, limit=50),
     }
 
 
@@ -730,10 +641,7 @@ def normalize_retention_days(days):
     except (TypeError, ValueError):
         days = 30
 
-    return max(
-        1,
-        min(days, 365)
-    )
+    return max(1, min(days, 365))
 
 
 def cleanup_old_records(days=30):
@@ -755,7 +663,7 @@ def cleanup_old_records(days=30):
                 ?
             )
             """,
-            (time_modifier,)
+            (time_modifier,),
         )
 
         alert_cursor = connection.execute(
@@ -767,7 +675,7 @@ def cleanup_old_records(days=30):
                 ?
             )
             """,
-            (time_modifier,)
+            (time_modifier,),
         )
 
         # Saklama süresi boyunca hiç görülmeyen
@@ -781,7 +689,7 @@ def cleanup_old_records(days=30):
                 ?
             )
             """,
-            (time_modifier,)
+            (time_modifier,),
         )
 
         domain_cursor = connection.execute(
@@ -793,7 +701,7 @@ def cleanup_old_records(days=30):
                 ?
             )
             """,
-            (time_modifier,)
+            (time_modifier,),
         )
 
         deleted_packets = packet_cursor.rowcount
@@ -803,9 +711,7 @@ def cleanup_old_records(days=30):
 
         # Silinen paketler cihaz sayaçlarından da düşülür.
         if deleted_packets:
-            recalculate_device_packet_counts(
-                connection
-            )
+            recalculate_device_packet_counts(connection)
 
     return {
         "retention_days": days,

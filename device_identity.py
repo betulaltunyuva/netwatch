@@ -2,7 +2,6 @@ import re
 import socket
 from functools import lru_cache
 
-
 try:
     from scapy.all import DNS, UDP, conf
     from scapy.layers.dhcp import BOOTP, DHCP
@@ -21,9 +20,7 @@ MDNS_PORT = 5353
 DNS_TYPE_A = 1
 
 # Cihaz adlarında izin verilmeyen karakterler.
-UNSAFE_HOSTNAME_CHARACTERS = re.compile(
-    r"[^A-Za-z0-9 ._'()-]"
-)
+UNSAFE_HOSTNAME_CHARACTERS = re.compile(r"[^A-Za-z0-9 ._'()-]")
 
 MAX_HOSTNAME_LENGTH = 63
 
@@ -126,12 +123,9 @@ def normalize_hostname(value):
     hostname = str(value).strip().rstrip(".")
 
     if hostname.lower().endswith(".local"):
-        hostname = hostname[:-len(".local")]
+        hostname = hostname[: -len(".local")]
 
-    hostname = UNSAFE_HOSTNAME_CHARACTERS.sub(
-        "",
-        hostname
-    ).strip()
+    hostname = UNSAFE_HOSTNAME_CHARACTERS.sub("", hostname).strip()
 
     if not hostname:
         return None
@@ -162,9 +156,7 @@ def extract_dhcp_hostname(packet):
         if isinstance(option, tuple) and len(option) >= 2:
             options[option[0]] = option[1]
 
-    hostname = normalize_hostname(
-        options.get("hostname")
-    )
+    hostname = normalize_hostname(options.get("hostname"))
 
     if hostname is None:
         return []
@@ -173,23 +165,14 @@ def extract_dhcp_hostname(packet):
 
     # Cihaz yeni bağlanıyorsa istediği adresi,
     # adresini yeniliyorsa mevcut adresini gönderir.
-    ip_value = str(
-        options.get("requested_addr")
-        or bootp_layer.ciaddr
-        or ""
-    )
+    ip_value = str(options.get("requested_addr") or bootp_layer.ciaddr or "")
 
     if not ip_value or ip_value == "0.0.0.0":
         return []
 
-    mac_address = ":".join(
-        f"{byte:02X}"
-        for byte in bytes(bootp_layer.chaddr)[:6]
-    )
+    mac_address = ":".join(f"{byte:02X}" for byte in bytes(bootp_layer.chaddr)[:6])
 
-    return [
-        (ip_value, hostname, "DHCP", mac_address)
-    ]
+    return [(ip_value, hostname, "DHCP", mac_address)]
 
 
 def extract_mdns_hostnames(packet):
@@ -231,10 +214,7 @@ def extract_mdns_hostnames(packet):
         record_name = getattr(record, "rrname", b"")
 
         if isinstance(record_name, bytes):
-            record_name = record_name.decode(
-                "utf-8",
-                errors="ignore"
-            )
+            record_name = record_name.decode("utf-8", errors="ignore")
 
         if not record_name.lower().rstrip(".").endswith(".local"):
             continue
@@ -243,9 +223,7 @@ def extract_mdns_hostnames(packet):
         ip_value = str(getattr(record, "rdata", "") or "")
 
         if hostname and ip_value:
-            hostnames.append(
-                (ip_value, hostname, "mDNS", None)
-            )
+            hostnames.append((ip_value, hostname, "mDNS", None))
 
     return hostnames
 
@@ -260,10 +238,7 @@ def extract_hostnames(packet):
     if not SCAPY_AVAILABLE or not packet.haslayer(UDP):
         return []
 
-    return (
-        extract_dhcp_hostname(packet)
-        + extract_mdns_hostnames(packet)
-    )
+    return extract_dhcp_hostname(packet) + extract_mdns_hostnames(packet)
 
 
 @lru_cache(maxsize=1)
@@ -285,9 +260,7 @@ def get_this_computer():
     addresses = set()
 
     try:
-        addresses.update(
-            socket.gethostbyname_ex(hostname)[2]
-        )
+        addresses.update(socket.gethostbyname_ex(hostname)[2])
 
     except OSError:
         pass
@@ -295,14 +268,8 @@ def get_this_computer():
     # Bilgisayar DNS sorgularını IPv6 adresinden de
     # gönderebilir. fe80::1%12 -> fe80::1
     try:
-        for address_info in socket.getaddrinfo(
-            hostname,
-            None,
-            socket.AF_INET6
-        ):
-            addresses.add(
-                address_info[4][0].split("%")[0].lower()
-            )
+        for address_info in socket.getaddrinfo(hostname, None, socket.AF_INET6):
+            addresses.add(address_info[4][0].split("%")[0].lower())
 
     except OSError:
         pass

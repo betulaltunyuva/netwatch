@@ -5,26 +5,21 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import database
-
 from domain_extractor import (
     ClientHelloBuffer,
     DomainExtractor,
     extract_http_host,
     extract_tls_sni,
-    normalize_domain
+    normalize_domain,
 )
-
 from domain_manager import (
     get_domains_data,
     get_period_start,
     get_top_domains_by_device,
-    save_domain_visits
+    save_domain_visits,
 )
 
-
-SCAPY_AVAILABLE = (
-    importlib.util.find_spec("scapy") is not None
-)
+SCAPY_AVAILABLE = importlib.util.find_spec("scapy") is not None
 
 
 def build_client_hello(server_name, padding_length=0):
@@ -45,11 +40,7 @@ def build_client_hello(server_name, padding_length=0):
         + name
     )
 
-    sni_extension = (
-        b"\x00\x00"
-        + len(sni_body).to_bytes(2, "big")
-        + sni_body
-    )
+    sni_extension = b"\x00\x00" + len(sni_body).to_bytes(2, "big") + sni_body
 
     extensions = sni_extension
 
@@ -64,24 +55,17 @@ def build_client_hello(server_name, padding_length=0):
     body = (
         b"\x03\x03"
         + b"\x11" * 32
-        + b"\x20" + b"\x22" * 32
+        + b"\x20"
+        + b"\x22" * 32
         + b"\x00\x02\x13\x01"
         + b"\x01\x00"
         + len(extensions).to_bytes(2, "big")
         + extensions
     )
 
-    handshake = (
-        b"\x01"
-        + len(body).to_bytes(3, "big")
-        + body
-    )
+    handshake = b"\x01" + len(body).to_bytes(3, "big") + body
 
-    return (
-        b"\x16\x03\x01"
-        + len(handshake).to_bytes(2, "big")
-        + handshake
-    )
+    return b"\x16\x03\x01" + len(handshake).to_bytes(2, "big") + handshake
 
 
 class DomainParsingTests(unittest.TestCase):
@@ -101,17 +85,11 @@ class DomainParsingTests(unittest.TestCase):
 
         for value, expected in cases.items():
             with self.subTest(value=value):
-                self.assertEqual(
-                    normalize_domain(value),
-                    expected
-                )
+                self.assertEqual(normalize_domain(value), expected)
 
     def test_tls_sni_is_read_from_client_hello(self):
         self.assertEqual(
-            extract_tls_sni(
-                build_client_hello("www.example.com")
-            ),
-            "www.example.com"
+            extract_tls_sni(build_client_hello("www.example.com")), "www.example.com"
         )
 
     def test_invalid_or_truncated_tls_data_is_ignored(self):
@@ -125,35 +103,22 @@ class DomainParsingTests(unittest.TestCase):
             b"\x16\x03\x01\xff\xff\x01" + b"\xff" * 100,
         ):
             with self.subTest(data=data[:10]):
-                self.assertIsNone(
-                    extract_tls_sni(data)
-                )
+                self.assertIsNone(extract_tls_sni(data))
 
     def test_split_client_hello_is_reassembled(self):
         buffer = ClientHelloBuffer()
 
-        client_hello = build_client_hello(
-            "video.example.net",
-            padding_length=1500
-        )
+        client_hello = build_client_hello("video.example.net", padding_length=1500)
 
         flow_key = ("192.168.1.5", 50000, "203.0.113.10", 443)
 
         self.assertIsNone(
-            buffer.extract_sni(
-                flow_key,
-                client_hello[:1000],
-                current_time=100
-            )
+            buffer.extract_sni(flow_key, client_hello[:1000], current_time=100)
         )
 
         self.assertEqual(
-            buffer.extract_sni(
-                flow_key,
-                client_hello[1000:],
-                current_time=100.1
-            ),
-            "video.example.net"
+            buffer.extract_sni(flow_key, client_hello[1000:], current_time=100.1),
+            "video.example.net",
         )
 
         self.assertEqual(len(buffer.flows), 0)
@@ -161,21 +126,14 @@ class DomainParsingTests(unittest.TestCase):
     def test_expired_partial_client_hello_is_dropped(self):
         buffer = ClientHelloBuffer()
 
-        client_hello = build_client_hello(
-            "video.example.net",
-            padding_length=1500
-        )
+        client_hello = build_client_hello("video.example.net", padding_length=1500)
 
         flow_key = ("192.168.1.5", 50000, "203.0.113.10", 443)
 
         buffer.extract_sni(flow_key, client_hello[:1000], current_time=100)
 
         self.assertIsNone(
-            buffer.extract_sni(
-                flow_key,
-                client_hello[1000:],
-                current_time=200
-            )
+            buffer.extract_sni(flow_key, client_hello[1000:], current_time=200)
         )
 
     def test_http_host_header(self):
@@ -185,18 +143,13 @@ class DomainParsingTests(unittest.TestCase):
                 b"User-Agent: test\r\n"
                 b"Host: Shop.Example.com:8080\r\n\r\n"
             ),
-            "shop.example.com"
+            "shop.example.com",
         )
 
-        self.assertIsNone(
-            extract_http_host(b"HTTP/1.1 200 OK\r\nHost: x.com\r\n\r\n")
-        )
+        self.assertIsNone(extract_http_host(b"HTTP/1.1 200 OK\r\nHost: x.com\r\n\r\n"))
 
 
-@unittest.skipUnless(
-    SCAPY_AVAILABLE,
-    "Scapy is not installed."
-)
+@unittest.skipUnless(SCAPY_AVAILABLE, "Scapy is not installed.")
 class DomainExtractorPacketTests(unittest.TestCase):
     def setUp(self):
         self.extractor = DomainExtractor()
@@ -208,11 +161,7 @@ class DomainExtractorPacketTests(unittest.TestCase):
         layer = packet[TCP] if packet.haslayer(TCP) else packet[UDP]
 
         return self.extractor.extract(
-            packet,
-            packet[IP].src,
-            packet[IP].dst,
-            int(layer.sport),
-            int(layer.dport)
+            packet, packet[IP].src, packet[IP].dst, int(layer.sport), int(layer.dport)
         )
 
     def test_dns_query_tls_and_http_packets(self):
@@ -239,20 +188,11 @@ class DomainExtractorPacketTests(unittest.TestCase):
             / Raw(b"GET / HTTP/1.1\r\nHost: example.net\r\n\r\n")
         )
 
-        self.assertEqual(
-            self.extract(dns_query),
-            [("www.example.com", "DNS")]
-        )
+        self.assertEqual(self.extract(dns_query), [("www.example.com", "DNS")])
 
-        self.assertEqual(
-            self.extract(tls_packet),
-            [("cdn.example.org", "TLS")]
-        )
+        self.assertEqual(self.extract(tls_packet), [("cdn.example.org", "TLS")])
 
-        self.assertEqual(
-            self.extract(http_packet),
-            [("example.net", "HTTP")]
-        )
+        self.assertEqual(self.extract(http_packet), [("example.net", "HTTP")])
 
     def test_dns_responses_and_mdns_are_ignored(self):
         from scapy.all import DNS, DNSQR, DNSRR, IP, UDP, Ether
@@ -264,7 +204,7 @@ class DomainExtractorPacketTests(unittest.TestCase):
             / DNS(
                 qr=1,
                 qd=DNSQR(qname="www.example.com"),
-                an=DNSRR(rrname="www.example.com", rdata="203.0.113.10")
+                an=DNSRR(rrname="www.example.com", rdata="203.0.113.10"),
             )
         )
 
@@ -340,14 +280,11 @@ class DomainStorageTests(unittest.TestCase):
         self.assertEqual(top_domain["sources"], ["DNS", "TLS"])
 
         filtered = get_domains_data(
-            minutes=60,
-            device_ip="192.168.1.6",
-            search="EXAMPLE"
+            minutes=60, device_ip="192.168.1.6", search="EXAMPLE"
         )
 
         self.assertEqual(
-            [item["domain"] for item in filtered["domains"]],
-            ["www.example.com"]
+            [item["domain"] for item in filtered["domains"]], ["www.example.com"]
         )
 
         # Cihaz listesi filtreden etkilenmez.
@@ -358,13 +295,11 @@ class DomainStorageTests(unittest.TestCase):
             {
                 "192.168.1.5": ["www.example.com"],
                 "192.168.1.6": ["www.example.com"],
-            }
+            },
         )
 
     def test_old_visits_are_outside_range_and_cleaned_up(self):
-        old_time = (
-            datetime.now() - timedelta(days=40)
-        ).strftime("%Y-%m-%d %H:%M:%S")
+        old_time = (datetime.now() - timedelta(days=40)).strftime("%Y-%m-%d %H:%M:%S")
 
         save_domain_visits(
             [
@@ -373,8 +308,7 @@ class DomainStorageTests(unittest.TestCase):
         )
 
         self.assertEqual(
-            get_domains_data(minutes=43200)["summary"]["unique_domains"],
-            0
+            get_domains_data(minutes=43200)["summary"]["unique_domains"], 0
         )
 
         result = database.cleanup_old_records(days=30)
@@ -382,15 +316,9 @@ class DomainStorageTests(unittest.TestCase):
         self.assertEqual(result["deleted_domains"], 1)
 
     def test_invalid_range_uses_default(self):
-        self.assertEqual(
-            get_domains_data(minutes="abc")["minutes"],
-            1440
-        )
+        self.assertEqual(get_domains_data(minutes="abc")["minutes"], 1440)
 
-        self.assertEqual(
-            get_domains_data(minutes=999999)["minutes"],
-            1440
-        )
+        self.assertEqual(get_domains_data(minutes=999999)["minutes"], 1440)
 
 
 if __name__ == "__main__":

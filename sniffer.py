@@ -7,30 +7,16 @@ from time import monotonic
 from database import save_alerts, save_packets
 from detector import threat_detector
 from device_identity import extract_hostnames
-from device_manager import (
-    is_local_ip,
-    save_device_hostnames,
-    save_devices
-)
+from device_manager import is_local_ip, save_device_hostnames, save_devices
 from domain_extractor import DomainExtractor
 from domain_manager import get_period_start, save_domain_visits
 from logger import get_logger
-
 
 logger = get_logger(__name__)
 
 
 try:
-    from scapy.all import (
-        ARP,
-        AsyncSniffer,
-        Ether,
-        ICMP,
-        IP,
-        IPv6,
-        TCP,
-        UDP
-    )
+    from scapy.all import ARP, ICMP, IP, TCP, UDP, AsyncSniffer, Ether, IPv6
 
     SCAPY_AVAILABLE = True
     SCAPY_IMPORT_ERROR = None
@@ -72,12 +58,7 @@ class NetworkMonitor:
         # Dinlenecek ağ arayüzü. Boş bırakılırsa
         # Scapy varsayılan arayüzü kullanır.
         self.interface = (
-            interface
-            or os.environ.get(
-                "NETWATCH_INTERFACE",
-                ""
-            ).strip()
-            or None
+            interface or os.environ.get("NETWATCH_INTERFACE", "").strip() or None
         )
 
         self.sniffer = None
@@ -97,17 +78,11 @@ class NetworkMonitor:
         self.source_counter = Counter()
         self.port_counter = Counter()
 
-        self.recent_packets = deque(
-            maxlen=10
-        )
+        self.recent_packets = deque(maxlen=10)
 
-        self.security_alerts = deque(
-            maxlen=10
-        )
+        self.security_alerts = deque(maxlen=10)
 
-        self.raw_packets = deque(
-            maxlen=self.RAW_PACKET_BUFFER_SIZE
-        )
+        self.raw_packets = deque(maxlen=self.RAW_PACKET_BUFFER_SIZE)
 
         self.device_last_updates = {}
 
@@ -132,9 +107,7 @@ class NetworkMonitor:
 
         self.domain_extractor = DomainExtractor()
 
-        self.recent_domains = deque(
-            maxlen=10
-        )
+        self.recent_domains = deque(maxlen=10)
 
         self.last_database_flush = monotonic()
         self.last_updated = datetime.now()
@@ -161,13 +134,9 @@ class NetworkMonitor:
             }
 
             if self.interface:
-                sniffer_options["iface"] = (
-                    self.interface
-                )
+                sniffer_options["iface"] = self.interface
 
-            self.sniffer = AsyncSniffer(
-                **sniffer_options
-            )
+            self.sniffer = AsyncSniffer(**sniffer_options)
 
             self.sniffer.start()
 
@@ -176,14 +145,10 @@ class NetworkMonitor:
             # vermez. Npcap eksikliği veya yetki hatası
             # gibi sorunları görmek için kısa süre bekler.
             # Thread hata ile durduysa join() hatayı fırlatır.
-            self.sniffer.join(
-                timeout=self.CAPTURE_STARTUP_CHECK
-            )
+            self.sniffer.join(timeout=self.CAPTURE_STARTUP_CHECK)
 
             if not self.is_capture_thread_alive():
-                raise RuntimeError(
-                    "Packet capture thread stopped unexpectedly."
-                )
+                raise RuntimeError("Packet capture thread stopped unexpectedly.")
 
             self.running = True
             self.sample_mode = False
@@ -191,7 +156,7 @@ class NetworkMonitor:
 
             logger.info(
                 "Live packet capture started on %s.",
-                self.interface or "the default interface"
+                self.interface or "the default interface",
             )
 
             return True
@@ -199,14 +164,9 @@ class NetworkMonitor:
         except Exception as error:
             self.running = False
 
-            self.activate_sample_mode(
-                "Packet capture could not be started: "
-                f"{error}"
-            )
+            self.activate_sample_mode(f"Packet capture could not be started: {error}")
 
-            logger.exception(
-                "Packet capture could not be started"
-            )
+            logger.exception("Packet capture could not be started")
 
             return False
 
@@ -219,16 +179,9 @@ class NetworkMonitor:
         if self.sniffer is None:
             return False
 
-        capture_thread = getattr(
-            self.sniffer,
-            "thread",
-            None
-        )
+        capture_thread = getattr(self.sniffer, "thread", None)
 
-        return (
-            capture_thread is not None
-            and capture_thread.is_alive()
-        )
+        return capture_thread is not None and capture_thread.is_alive()
 
     def check_capture_health(self):
         """
@@ -236,32 +189,18 @@ class NetworkMonitor:
         durduysa durumu ve hata mesajını günceller.
         """
 
-        if (
-            not self.running
-            or self.is_capture_thread_alive()
-        ):
+        if not self.running or self.is_capture_thread_alive():
             return
 
         self.running = False
 
-        error = getattr(
-            self.sniffer,
-            "exception",
-            None
+        error = getattr(self.sniffer, "exception", None)
+
+        self.capture_error = "Packet capture stopped unexpectedly" + (
+            f": {error}" if error else "."
         )
 
-        self.capture_error = (
-            "Packet capture stopped unexpectedly"
-            + (
-                f": {error}"
-                if error
-                else "."
-            )
-        )
-
-        logger.error(
-            self.capture_error
-        )
+        logger.error(self.capture_error)
 
     def activate_sample_mode(self, reason):
         """
@@ -272,27 +211,13 @@ class NetworkMonitor:
         sample_packets = []
 
         for index in range(48):
-            protocol = (
-                "TCP"
-                if index < 6
-                else "UDP"
-            )
+            protocol = "TCP" if index < 6 else "UDP"
 
-            source_ip = (
-                f"192.168.1.{(index % 5) + 2}"
-            )
+            source_ip = f"192.168.1.{(index % 5) + 2}"
 
-            destination_ip = (
-                "8.8.8.8"
-                if protocol == "UDP"
-                else "93.184.216.34"
-            )
+            destination_ip = "8.8.8.8" if protocol == "UDP" else "93.184.216.34"
 
-            destination_port = (
-                53
-                if protocol == "UDP"
-                else 443
-            )
+            destination_port = 53 if protocol == "UDP" else 443
 
             sample_packets.append(
                 {
@@ -309,22 +234,16 @@ class NetworkMonitor:
             self.running = False
             self.sample_mode = True
 
-            self.total_packets = len(
-                sample_packets
-            )
+            self.total_packets = len(sample_packets)
 
             self.tcp_packets = 6
             self.udp_packets = 42
             self.icmp_packets = 0
 
-            self.source_counter = Counter(
-                packet["source"]
-                for packet in sample_packets
-            )
+            self.source_counter = Counter(packet["source"] for packet in sample_packets)
 
             self.port_counter = Counter(
-                packet["destination_port"]
-                for packet in sample_packets
+                packet["destination_port"] for packet in sample_packets
             )
 
             self.recent_packets.clear()
@@ -362,42 +281,26 @@ class NetworkMonitor:
 
             self.last_updated = datetime.now()
 
-        self.capture_error = (
-            f"{reason} Sample data is displayed."
-        )
+        self.capture_error = f"{reason} Sample data is displayed."
 
-        logger.warning(
-            self.capture_error
-        )
+        logger.warning(self.capture_error)
 
     def stop(self):
         """Paket yakalamayı durdurur."""
 
-        if (
-            self.sniffer is not None
-            and self.running
-        ):
+        if self.sniffer is not None and self.running:
             try:
                 self.sniffer.stop()
 
             except Exception:
-                logger.exception(
-                    "Packet capture could not be stopped correctly"
-                )
+                logger.exception("Packet capture could not be stopped correctly")
 
         self.running = False
 
         # Program kapanırken bekleyen kayıtları kaydeder.
-        self.flush_database(
-            force=True
-        )
+        self.flush_database(force=True)
 
-    def track_device(
-        self,
-        source_ip,
-        source_mac,
-        seen_at
-    ):
+    def track_device(self, source_ip, source_mac, seen_at):
         """Yerel ağdaki kaynak cihazı kaydeder."""
 
         if not is_local_ip(source_ip):
@@ -405,14 +308,9 @@ class NetworkMonitor:
 
         current_time = monotonic()
 
-        last_update = self.device_last_updates.get(
-            source_ip,
-            0
-        )
+        last_update = self.device_last_updates.get(source_ip, 0)
 
-        passed_time = (
-            current_time - last_update
-        )
+        passed_time = current_time - last_update
 
         if passed_time < self.DEVICE_UPDATE_INTERVAL:
             return
@@ -444,9 +342,7 @@ class NetworkMonitor:
         except Exception:
             self.skipped_packets += 1
 
-            logger.exception(
-                "Packet could not be processed and was skipped"
-            )
+            logger.exception("Packet could not be processed and was skipped")
 
     def handle_packet(self, packet):
         """Bir paketi analiz eder ve sayaçları günceller."""
@@ -466,9 +362,7 @@ class NetworkMonitor:
 
         captured_at = datetime.now()
 
-        captured_at_text = captured_at.strftime(
-            "%Y-%m-%d %H:%M:%S"
-        )
+        captured_at_text = captured_at.strftime("%Y-%m-%d %H:%M:%S")
 
         protocol = "OTHER"
         source_port = None
@@ -477,35 +371,23 @@ class NetworkMonitor:
         tcp_flags = ""
 
         if packet.haslayer(Ether):
-            source_mac = str(
-                packet[Ether].src
-            )
+            source_mac = str(packet[Ether].src)
 
         if packet.haslayer(TCP):
             protocol = "TCP"
 
-            source_port = int(
-                packet[TCP].sport
-            )
+            source_port = int(packet[TCP].sport)
 
-            destination_port = int(
-                packet[TCP].dport
-            )
+            destination_port = int(packet[TCP].dport)
 
-            tcp_flags = str(
-                packet[TCP].flags
-            )
+            tcp_flags = str(packet[TCP].flags)
 
         elif packet.haslayer(UDP):
             protocol = "UDP"
 
-            source_port = int(
-                packet[UDP].sport
-            )
+            source_port = int(packet[UDP].sport)
 
-            destination_port = int(
-                packet[UDP].dport
-            )
+            destination_port = int(packet[UDP].dport)
 
         elif is_icmp_packet(packet):
             protocol = "ICMP"
@@ -521,9 +403,7 @@ class NetworkMonitor:
         }
 
         recent_packet = {
-            "time": captured_at.strftime(
-                "%H:%M:%S"
-            ),
+            "time": captured_at.strftime("%H:%M:%S"),
             "source": ip_layer.src,
             "destination": ip_layer.dst,
             "protocol": protocol,
@@ -531,34 +411,24 @@ class NetworkMonitor:
         }
 
         self.track_device(
-            source_ip=ip_layer.src,
-            source_mac=source_mac,
-            seen_at=captured_at_text
+            source_ip=ip_layer.src, source_mac=source_mac, seen_at=captured_at_text
         )
 
         try:
             self.collect_names(
-                packet,
-                ip_layer,
-                source_port,
-                destination_port,
-                captured_at
+                packet, ip_layer, source_port, destination_port, captured_at
             )
 
         except Exception:
             # Ad çıkarma hatası paket sayımını durdurmamalıdır.
-            logger.exception(
-                "Domain or hostname extraction failed"
-            )
+            logger.exception("Domain or hostname extraction failed")
 
         try:
-            detected_alerts = (
-                threat_detector.analyze_packet(
-                    source_ip=ip_layer.src,
-                    protocol=protocol,
-                    destination_port=destination_port,
-                    tcp_flags=tcp_flags
-                )
+            detected_alerts = threat_detector.analyze_packet(
+                source_ip=ip_layer.src,
+                protocol=protocol,
+                destination_port=destination_port,
+                tcp_flags=tcp_flags,
             )
 
             self.detector_error = None
@@ -567,9 +437,7 @@ class NetworkMonitor:
             detected_alerts = []
             self.detector_error = str(error)
 
-            logger.exception(
-                "Packet threat analysis failed"
-            )
+            logger.exception("Packet threat analysis failed")
 
         # Kopyalama yavaş bir işlemdir; kilidi
         # tutmadan önce yapılır.
@@ -587,37 +455,23 @@ class NetworkMonitor:
             elif protocol == "ICMP":
                 self.icmp_packets += 1
 
-            self.source_counter[
-                ip_layer.src
-            ] += 1
+            self.source_counter[ip_layer.src] += 1
 
             if destination_port is not None:
-                self.port_counter[
-                    destination_port
-                ] += 1
+                self.port_counter[destination_port] += 1
 
-            self.recent_packets.append(
-                recent_packet
-            )
+            self.recent_packets.append(recent_packet)
 
             for alert in detected_alerts:
-                self.security_alerts.appendleft(
-                    alert
-                )
+                self.security_alerts.appendleft(alert)
 
-            self.pending_packets.append(
-                packet_record
-            )
+            self.pending_packets.append(packet_record)
 
-            self.pending_alerts.extend(
-                detected_alerts
-            )
+            self.pending_alerts.extend(detected_alerts)
 
             self.trim_pending_records()
 
-            self.raw_packets.append(
-                raw_packet
-            )
+            self.raw_packets.append(raw_packet)
 
             self.last_updated = captured_at
 
@@ -661,12 +515,7 @@ class NetworkMonitor:
             self.dropped_records += overflow
 
     def collect_names(
-        self,
-        packet,
-        ip_layer,
-        source_port,
-        destination_port,
-        captured_at
+        self, packet, ip_layer, source_port, destination_port, captured_at
     ):
         """
         Paketteki alan adlarını ve cihaz adı
@@ -674,11 +523,7 @@ class NetworkMonitor:
         """
 
         domains = self.domain_extractor.extract(
-            packet,
-            str(ip_layer.src),
-            str(ip_layer.dst),
-            source_port,
-            destination_port
+            packet, str(ip_layer.src), str(ip_layer.dst), source_port, destination_port
         )
 
         hostnames = extract_hostnames(packet)
@@ -686,19 +531,13 @@ class NetworkMonitor:
         if not domains and not hostnames:
             return
 
-        seen_at = captured_at.strftime(
-            "%Y-%m-%d %H:%M:%S"
-        )
+        seen_at = captured_at.strftime("%Y-%m-%d %H:%M:%S")
 
         device_ip = str(ip_layer.src)
 
         with self.lock:
             for domain, source in domains:
-                key = (
-                    device_ip,
-                    domain,
-                    get_period_start(seen_at)
-                )
+                key = (device_ip, domain, get_period_start(seen_at))
 
                 visit = self.pending_domains.get(key)
 
@@ -724,10 +563,7 @@ class NetworkMonitor:
 
                 # Aynı cihaz ve alan adı listede bir kez görünür.
                 for item in list(self.recent_domains):
-                    if (
-                        item["device"] == device_ip
-                        and item["domain"] == domain
-                    ):
+                    if item["device"] == device_ip and item["domain"] == domain:
                         self.recent_domains.remove(item)
 
                 self.recent_domains.appendleft(
@@ -762,8 +598,7 @@ class NetworkMonitor:
 
         try:
             alert = threat_detector.analyze_arp_reply(
-                ip_value=str(arp_layer.psrc),
-                mac_address=str(arp_layer.hwsrc)
+                ip_value=str(arp_layer.psrc), mac_address=str(arp_layer.hwsrc)
             )
 
             self.detector_error = None
@@ -772,21 +607,15 @@ class NetworkMonitor:
             alert = None
             self.detector_error = str(error)
 
-            logger.exception(
-                "ARP analysis failed"
-            )
+            logger.exception("ARP analysis failed")
 
         if alert is None:
             return
 
         with self.lock:
-            self.security_alerts.appendleft(
-                alert
-            )
+            self.security_alerts.appendleft(alert)
 
-            self.pending_alerts.append(
-                alert
-            )
+            self.pending_alerts.append(alert)
 
     def flush_database(self, force=False):
         """
@@ -799,10 +628,7 @@ class NetworkMonitor:
         with self.lock:
             should_flush = (
                 force
-                or (
-                    len(self.pending_packets)
-                    >= self.DATABASE_BATCH_SIZE
-                )
+                or (len(self.pending_packets) >= self.DATABASE_BATCH_SIZE)
                 or (
                     (
                         self.pending_packets
@@ -812,8 +638,7 @@ class NetworkMonitor:
                         or self.pending_devices
                     )
                     and (
-                        current_time
-                        - self.last_database_flush
+                        current_time - self.last_database_flush
                         >= self.DATABASE_FLUSH_INTERVAL
                     )
                 )
@@ -825,17 +650,11 @@ class NetworkMonitor:
             packets_to_save = self.pending_packets
             alerts_to_save = self.pending_alerts
 
-            domains_to_save = list(
-                self.pending_domains.values()
-            )
+            domains_to_save = list(self.pending_domains.values())
 
-            hostnames_to_save = list(
-                self.pending_hostnames.values()
-            )
+            hostnames_to_save = list(self.pending_hostnames.values())
 
-            devices_to_save = list(
-                self.pending_devices.values()
-            )
+            devices_to_save = list(self.pending_devices.values())
 
             self.pending_packets = []
             self.pending_alerts = []
@@ -843,9 +662,7 @@ class NetworkMonitor:
             self.pending_hostnames = {}
             self.pending_devices = {}
 
-            self.last_database_flush = (
-                current_time
-            )
+            self.last_database_flush = current_time
 
         # Cihazlar paketlerden önce kaydedilir; böylece yeni
         # cihazın ilk paketleri de paket sayısına eklenir.
@@ -857,60 +674,40 @@ class NetworkMonitor:
             except Exception as error:
                 self.device_error = str(error)
 
-                logger.exception(
-                    "Device tracking failed"
-                )
+                logger.exception("Device tracking failed")
 
                 # Cihaz bir sonraki güncellemede tekrar eklenir.
                 self.device_last_updates.clear()
 
         try:
-            save_packets(
-                packets_to_save
-            )
+            save_packets(packets_to_save)
 
             if alerts_to_save:
-                save_alerts(
-                    alerts_to_save
-                )
+                save_alerts(alerts_to_save)
 
             # Cihaz adları ve alan adları kaybolursa sorun
             # büyük değildir; hata durumunda yeniden denenmez.
             if hostnames_to_save:
-                save_device_hostnames(
-                    hostnames_to_save
-                )
+                save_device_hostnames(hostnames_to_save)
 
             if domains_to_save:
-                save_domain_visits(
-                    domains_to_save
-                )
+                save_domain_visits(domains_to_save)
 
             self.database_error = None
 
-            return len(
-                packets_to_save
-            )
+            return len(packets_to_save)
 
         except Exception as error:
             self.database_error = str(error)
 
-            logger.exception(
-                "Database batch write failed"
-            )
+            logger.exception("Database batch write failed")
 
             # Geçici bir veritabanı hatasında
             # kayıtların kaybolmasını engeller.
             with self.lock:
-                self.pending_packets = (
-                    packets_to_save
-                    + self.pending_packets
-                )
+                self.pending_packets = packets_to_save + self.pending_packets
 
-                self.pending_alerts = (
-                    alerts_to_save
-                    + self.pending_alerts
-                )
+                self.pending_alerts = alerts_to_save + self.pending_alerts
 
                 self.trim_pending_records(force=True)
 
@@ -923,10 +720,7 @@ class NetworkMonitor:
         """
 
         with self.lock:
-            return [
-                packet.copy()
-                for packet in self.raw_packets
-            ]
+            return [packet.copy() for packet in self.raw_packets]
 
     def get_capture_packet_count(self):
         """
@@ -935,9 +729,7 @@ class NetworkMonitor:
         """
 
         with self.lock:
-            return len(
-                self.raw_packets
-            )
+            return len(self.raw_packets)
 
     def get_summary(self):
         """Canlı dashboard verilerini oluşturur."""
@@ -945,76 +737,42 @@ class NetworkMonitor:
         self.check_capture_health()
 
         with self.lock:
-            total_packets = (
-                self.total_packets
-            )
+            total_packets = self.total_packets
 
-            tcp_packets = (
-                self.tcp_packets
-            )
+            tcp_packets = self.tcp_packets
 
-            udp_packets = (
-                self.udp_packets
-            )
+            udp_packets = self.udp_packets
 
-            icmp_packets = (
-                self.icmp_packets
-            )
+            icmp_packets = self.icmp_packets
 
             top_sources = [
-                {
-                    "ip": ip,
-                    "packets": count
-                }
-                for ip, count
-                in self.source_counter.most_common(5)
+                {"ip": ip, "packets": count}
+                for ip, count in self.source_counter.most_common(5)
             ]
 
             top_ports = [
-                {
-                    "port": port,
-                    "packets": count
-                }
-                for port, count
-                in self.port_counter.most_common(5)
+                {"port": port, "packets": count}
+                for port, count in self.port_counter.most_common(5)
             ]
 
-            recent_packets = list(
-                self.recent_packets
-            )
+            recent_packets = list(self.recent_packets)
 
-            recent_domains = list(
-                self.recent_domains
-            )
+            recent_domains = list(self.recent_domains)
 
-            security_alerts = list(
-                self.security_alerts
-            )
+            security_alerts = list(self.security_alerts)
 
-            last_updated = (
-                self.last_updated.strftime(
-                    "%Y-%m-%d %H:%M:%S"
-                )
-            )
+            last_updated = self.last_updated.strftime("%Y-%m-%d %H:%M:%S")
 
         alert_messages = []
 
         if self.capture_error:
-            alert_messages.append(
-                self.capture_error
-            )
+            alert_messages.append(self.capture_error)
 
         if self.database_error:
-            alert_messages.append(
-                "Database error: "
-                f"{self.database_error}"
-            )
+            alert_messages.append(f"Database error: {self.database_error}")
 
         if self.detector_error:
-            alert_messages.append(
-                "Detector error: "
-                f"{self.detector_error}"
-            )
+            alert_messages.append(f"Detector error: {self.detector_error}")
 
         if self.dropped_records:
             alert_messages.append(
@@ -1023,10 +781,7 @@ class NetworkMonitor:
             )
 
         if self.device_error:
-            alert_messages.append(
-                "Device tracking error: "
-                f"{self.device_error}"
-            )
+            alert_messages.append(f"Device tracking error: {self.device_error}")
 
         if self.skipped_packets:
             alert_messages.append(
@@ -1036,26 +791,13 @@ class NetworkMonitor:
             )
 
         for alert in security_alerts:
-            alert_messages.append(
-                f"[{alert['severity']}] "
-                f"{alert['message']}"
-            )
+            alert_messages.append(f"[{alert['severity']}] {alert['message']}")
 
-        if (
-            total_packets == 0
-            and not self.capture_error
-        ):
-            alert_messages.append(
-                "Waiting for network packets."
-            )
+        if total_packets == 0 and not self.capture_error:
+            alert_messages.append("Waiting for network packets.")
 
-        elif (
-            total_packets > 0
-            and not alert_messages
-        ):
-            alert_messages.append(
-                "No suspicious activity detected."
-            )
+        elif total_packets > 0 and not alert_messages:
+            alert_messages.append("No suspicious activity detected.")
 
         if self.sample_mode:
             data_mode = "sample"
@@ -1079,10 +821,7 @@ class NetworkMonitor:
             "recent_domains": recent_domains,
             "last_updated": last_updated,
             "data_mode": data_mode,
-            "interface": (
-                self.interface
-                or "default"
-            ),
+            "interface": (self.interface or "default"),
         }
 
 
@@ -1097,10 +836,7 @@ def is_icmp_packet(packet):
 
     # Scapy her ICMPv6 mesaj türü için ayrı bir
     # katman sınıfı kullanır (ICMPv6EchoRequest vb.).
-    return any(
-        layer.__name__.startswith("ICMPv6")
-        for layer in packet.layers()
-    )
+    return any(layer.__name__.startswith("ICMPv6") for layer in packet.layers())
 
 
 # Uygulama boyunca kullanılacak tek ağ izleyicisi.

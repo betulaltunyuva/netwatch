@@ -2,7 +2,6 @@ import re
 from collections import OrderedDict
 from time import monotonic
 
-
 try:
     from scapy.all import DNS, TCP, UDP, Raw
 
@@ -92,10 +91,7 @@ def read_number(data, position, size):
     if position < 0 or end > len(data):
         raise ValueError("Not enough data")
 
-    return int.from_bytes(
-        data[position:end],
-        "big"
-    )
+    return int.from_bytes(data[position:end], "big")
 
 
 def get_client_hello_length(data):
@@ -146,10 +142,7 @@ def extract_tls_sni(data):
         extensions_length = read_number(data, position, 2)
         position += 2
 
-        extensions_end = min(
-            len(data),
-            position + extensions_length
-        )
+        extensions_end = min(len(data), position + extensions_length)
 
         while position + 4 <= extensions_end:
             extension_type = read_number(data, position, 2)
@@ -162,15 +155,10 @@ def extract_tls_sni(data):
                 name_length = read_number(data, position + 3, 2)
                 name_start = position + 5
 
-                if (
-                    name_type != 0
-                    or name_start + name_length > len(data)
-                ):
+                if name_type != 0 or name_start + name_length > len(data):
                     return None
 
-                return normalize_domain(
-                    data[name_start:name_start + name_length]
-                )
+                return normalize_domain(data[name_start : name_start + name_length])
 
             position += extension_length
 
@@ -188,10 +176,7 @@ def extract_http_host(data):
     if not data.startswith(HTTP_METHODS):
         return None
 
-    header_block = data[:4096].split(
-        b"\r\n\r\n",
-        1
-    )[0]
+    header_block = data[:4096].split(b"\r\n\r\n", 1)[0]
 
     for line in header_block.split(b"\r\n")[1:]:
         name, separator, value = line.partition(b":")
@@ -229,9 +214,7 @@ def extract_dns_query_domains(dns_layer):
     domains = []
 
     for question in questions:
-        domain = normalize_domain(
-            getattr(question, "qname", None)
-        )
+        domain = normalize_domain(getattr(question, "qname", None))
 
         if domain and domain not in domains:
             domains.append(domain)
@@ -282,10 +265,7 @@ class ClientHelloBuffer:
 
         buffered = self.flows.pop(flow_key, None)
 
-        if (
-            buffered is not None
-            and get_client_hello_length(payload) is None
-        ):
+        if buffered is not None and get_client_hello_length(payload) is None:
             data = buffered[1] + payload
 
         elif get_client_hello_length(payload) is not None:
@@ -307,10 +287,7 @@ class ClientHelloBuffer:
             and len(data) < expected_length
             and len(data) < MAX_TLS_RECORD_SIZE
         ):
-            self.flows[flow_key] = (
-                current_time,
-                data
-            )
+            self.flows[flow_key] = (current_time, data)
 
             while len(self.flows) > self.MAX_FLOWS:
                 self.flows.popitem(last=False)
@@ -331,14 +308,7 @@ class DomainExtractor:
     def __init__(self):
         self.client_hello_buffer = ClientHelloBuffer()
 
-    def extract(
-        self,
-        packet,
-        source_ip,
-        destination_ip,
-        source_port,
-        destination_port
-    ):
+    def extract(self, packet, source_ip, destination_ip, source_port, destination_port):
         """
         (alan adı, kaynak) çiftlerinden oluşan liste döndürür.
         """
@@ -347,15 +317,9 @@ class DomainExtractor:
             return []
 
         if packet.haslayer(UDP):
-            if (
-                destination_port == DNS_PORT
-                and packet.haslayer(DNS)
-            ):
+            if destination_port == DNS_PORT and packet.haslayer(DNS):
                 return [
-                    (domain, "DNS")
-                    for domain in extract_dns_query_domains(
-                        packet[DNS]
-                    )
+                    (domain, "DNS") for domain in extract_dns_query_domains(packet[DNS])
                 ]
 
             return []
@@ -374,17 +338,9 @@ class DomainExtractor:
         else:
             return []
 
-        flow_key = (
-            source_ip,
-            source_port,
-            destination_ip,
-            destination_port
-        )
+        flow_key = (source_ip, source_port, destination_ip, destination_port)
 
-        server_name = self.client_hello_buffer.extract_sni(
-            flow_key,
-            data
-        )
+        server_name = self.client_hello_buffer.extract_sni(flow_key, data)
 
         if server_name:
             return [(server_name, "TLS")]

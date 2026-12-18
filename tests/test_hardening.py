@@ -81,8 +81,7 @@ class DeviceBatchTests(TemporaryDatabaseMixin, unittest.TestCase):
         self.assertEqual(saved, 2)
 
         devices = {
-            device["ip_address"]: device
-            for device in get_devices_data()["devices"]
+            device["ip_address"]: device for device in get_devices_data()["devices"]
         }
 
         self.assertEqual(set(devices), {"192.168.1.20", "192.168.1.21"})
@@ -152,9 +151,7 @@ class CaptureThreadTests(unittest.TestCase):
 
         messages = monitor.get_summary()["alerts"]
 
-        self.assertTrue(
-            any("records were dropped" in message for message in messages)
-        )
+        self.assertTrue(any("records were dropped" in message for message in messages))
 
 
 if __name__ == "__main__":

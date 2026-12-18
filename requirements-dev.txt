@@ -1,0 +1,3 @@
+# Geliştirme araçları (çalıştırmak için gerekmez)
+-r requirements.txt
+ruff==0.14.10

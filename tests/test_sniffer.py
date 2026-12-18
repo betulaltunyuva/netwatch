@@ -9,80 +9,42 @@ class NetworkMonitorTests(unittest.TestCase):
     def test_sample_mode_summary(self):
         monitor = NetworkMonitor()
 
-        monitor.activate_sample_mode(
-            "Test capture failure."
-        )
+        monitor.activate_sample_mode("Test capture failure.")
 
         summary = monitor.get_summary()
 
-        self.assertEqual(
-            summary["data_mode"],
-            "sample"
-        )
+        self.assertEqual(summary["data_mode"], "sample")
 
-        self.assertEqual(
-            summary["total_packets"],
-            48
-        )
+        self.assertEqual(summary["total_packets"], 48)
 
-        self.assertEqual(
-            summary["tcp_packets"],
-            6
-        )
+        self.assertEqual(summary["tcp_packets"], 6)
 
-        self.assertEqual(
-            summary["udp_packets"],
-            42
-        )
+        self.assertEqual(summary["udp_packets"], 42)
 
-        self.assertEqual(
-            len(summary["recent_packets"]),
-            10
-        )
+        self.assertEqual(len(summary["recent_packets"]), 10)
 
     def test_pending_records_are_written_as_one_batch(self):
         monitor = NetworkMonitor()
 
-        monitor.pending_packets = [
-            {"id": 1},
-            {"id": 2}
-        ]
+        monitor.pending_packets = [{"id": 1}, {"id": 2}]
 
-        monitor.pending_alerts = [
-            {"id": 3}
-        ]
+        monitor.pending_alerts = [{"id": 3}]
 
         with (
-            patch(
-                "sniffer.save_packets"
-            ) as save_packets,
-            patch(
-                "sniffer.save_alerts"
-            ) as save_alerts
+            patch("sniffer.save_packets") as save_packets,
+            patch("sniffer.save_alerts") as save_alerts,
         ):
-            saved_count = monitor.flush_database(
-                force=True
-            )
+            saved_count = monitor.flush_database(force=True)
 
         self.assertEqual(saved_count, 2)
 
-        save_packets.assert_called_once_with(
-            [{"id": 1}, {"id": 2}]
-        )
+        save_packets.assert_called_once_with([{"id": 1}, {"id": 2}])
 
-        save_alerts.assert_called_once_with(
-            [{"id": 3}]
-        )
+        save_alerts.assert_called_once_with([{"id": 3}])
 
-        self.assertEqual(
-            monitor.pending_packets,
-            []
-        )
+        self.assertEqual(monitor.pending_packets, [])
 
-        self.assertEqual(
-            monitor.pending_alerts,
-            []
-        )
+        self.assertEqual(monitor.pending_alerts, [])
 
     def test_failed_capture_thread_switches_to_sample_mode(self):
         class FailingSniffer:
@@ -96,72 +58,42 @@ class NetworkMonitorTests(unittest.TestCase):
             def join(self, timeout=None):
                 # Scapy, thread içindeki hatayı
                 # join() sırasında fırlatır.
-                raise OSError(
-                    "Npcap is not installed"
-                )
+                raise OSError("Npcap is not installed")
 
-        monitor = NetworkMonitor(
-            interface="Ethernet"
-        )
+        monitor = NetworkMonitor(interface="Ethernet")
 
         with (
-            patch(
-                "sniffer.SCAPY_AVAILABLE",
-                True
-            ),
-            patch(
-                "sniffer.AsyncSniffer",
-                FailingSniffer,
-                create=True
-            )
+            patch("sniffer.SCAPY_AVAILABLE", True),
+            patch("sniffer.AsyncSniffer", FailingSniffer, create=True),
         ):
             started = monitor.start()
 
         self.assertFalse(started)
 
-        self.assertEqual(
-            monitor.sniffer.options["iface"],
-            "Ethernet"
-        )
+        self.assertEqual(monitor.sniffer.options["iface"], "Ethernet")
 
         summary = monitor.get_summary()
 
-        self.assertEqual(
-            summary["data_mode"],
-            "sample"
-        )
+        self.assertEqual(summary["data_mode"], "sample")
 
-        self.assertIn(
-            "Npcap is not installed",
-            " ".join(summary["alerts"])
-        )
+        self.assertIn("Npcap is not installed", " ".join(summary["alerts"]))
 
     def test_broken_packet_does_not_stop_capture(self):
         class BrokenPacket:
             def haslayer(self, layer):
-                raise ValueError(
-                    "Malformed packet"
-                )
+                raise ValueError("Malformed packet")
 
         monitor = NetworkMonitor()
 
         # Hata dışarı fırlatılırsa Scapy
         # yakalamayı tamamen durdurur.
-        monitor.process_packet(
-            BrokenPacket()
-        )
+        monitor.process_packet(BrokenPacket())
 
         summary = monitor.get_summary()
 
-        self.assertEqual(
-            summary["skipped_packets"],
-            1
-        )
+        self.assertEqual(summary["skipped_packets"], 1)
 
-        self.assertIn(
-            "1 packets could not be processed",
-            " ".join(summary["alerts"])
-        )
+        self.assertIn("1 packets could not be processed", " ".join(summary["alerts"]))
 
     def test_stopped_capture_thread_is_reported(self):
         class StoppedThread:
@@ -170,9 +102,7 @@ class NetworkMonitorTests(unittest.TestCase):
 
         class StoppedSniffer:
             thread = StoppedThread()
-            exception = OSError(
-                "Adapter disconnected"
-            )
+            exception = OSError("Adapter disconnected")
 
         monitor = NetworkMonitor()
         monitor.sniffer = StoppedSniffer()
@@ -180,29 +110,15 @@ class NetworkMonitorTests(unittest.TestCase):
 
         summary = monitor.get_summary()
 
-        self.assertEqual(
-            summary["data_mode"],
-            "unavailable"
-        )
+        self.assertEqual(summary["data_mode"], "unavailable")
 
-        self.assertIn(
-            "Adapter disconnected",
-            " ".join(summary["alerts"])
-        )
+        self.assertIn("Adapter disconnected", " ".join(summary["alerts"]))
 
 
-@unittest.skipUnless(
-    SCAPY_AVAILABLE,
-    "Scapy is not installed."
-)
+@unittest.skipUnless(SCAPY_AVAILABLE, "Scapy is not installed.")
 class PacketProcessingTests(unittest.TestCase):
     def test_ipv6_packets_are_processed(self):
-        from scapy.all import (
-            Ether,
-            ICMPv6EchoRequest,
-            IPv6,
-            TCP
-        )
+        from scapy.all import TCP, Ether, ICMPv6EchoRequest, IPv6
 
         monitor = NetworkMonitor()
 
@@ -210,16 +126,12 @@ class PacketProcessingTests(unittest.TestCase):
             Ether(dst="ff:ff:ff:ff:ff:ff")
             / IPv6(src="2001:db8::1", dst="2001:db8::2")
             / TCP(sport=50000, dport=443, flags="S"),
-
             Ether(dst="ff:ff:ff:ff:ff:ff")
             / IPv6(src="2001:db8::1", dst="2001:db8::2")
             / ICMPv6EchoRequest(),
         ]
 
-        with patch(
-            "sniffer.threat_detector",
-            ThreatDetector()
-        ):
+        with patch("sniffer.threat_detector", ThreatDetector()):
             for packet in packets:
                 monitor.process_packet(packet)
 
@@ -230,15 +142,9 @@ class PacketProcessingTests(unittest.TestCase):
         self.assertEqual(summary["icmp_packets"], 1)
         self.assertEqual(summary["skipped_packets"], 0)
 
-        self.assertEqual(
-            monitor.pending_packets[0]["source_ip"],
-            "2001:db8::1"
-        )
+        self.assertEqual(monitor.pending_packets[0]["source_ip"], "2001:db8::1")
 
-        self.assertEqual(
-            monitor.pending_packets[0]["destination_port"],
-            443
-        )
+        self.assertEqual(monitor.pending_packets[0]["destination_port"], 443)
 
     def test_arp_spoofing_alert_is_queued(self):
         from scapy.all import ARP, Ether
@@ -247,40 +153,21 @@ class PacketProcessingTests(unittest.TestCase):
 
         replies = [
             Ether(dst="ff:ff:ff:ff:ff:ff")
-            / ARP(
-                op=2,
-                psrc="192.168.1.1",
-                hwsrc="aa:aa:aa:aa:aa:aa"
-            ),
-
+            / ARP(op=2, psrc="192.168.1.1", hwsrc="aa:aa:aa:aa:aa:aa"),
             Ether(dst="ff:ff:ff:ff:ff:ff")
-            / ARP(
-                op=2,
-                psrc="192.168.1.1",
-                hwsrc="bb:bb:bb:bb:bb:bb"
-            ),
+            / ARP(op=2, psrc="192.168.1.1", hwsrc="bb:bb:bb:bb:bb:bb"),
         ]
 
-        with patch(
-            "sniffer.threat_detector",
-            ThreatDetector()
-        ):
+        with patch("sniffer.threat_detector", ThreatDetector()):
             for packet in replies:
                 monitor.process_packet(packet)
 
         self.assertEqual(
-            [
-                alert["alert_type"]
-                for alert in monitor.pending_alerts
-            ],
-            ["ARP_SPOOFING"]
+            [alert["alert_type"] for alert in monitor.pending_alerts], ["ARP_SPOOFING"]
         )
 
         # ARP paketleri IP trafiği olarak sayılmaz.
-        self.assertEqual(
-            monitor.get_summary()["total_packets"],
-            0
-        )
+        self.assertEqual(monitor.get_summary()["total_packets"], 0)
 
     def test_domains_and_hostnames_are_collected(self):
         from scapy.all import DNS, DNSQR, IP, TCP, UDP, Ether, Raw
@@ -296,12 +183,10 @@ class PacketProcessingTests(unittest.TestCase):
             / IP(src="192.168.1.5", dst="192.168.1.1")
             / UDP(sport=51000, dport=53)
             / DNS(rd=1, qd=DNSQR(qname="www.example.com")),
-
             Ether(dst="ff:ff:ff:ff:ff:ff")
             / IP(src="192.168.1.5", dst="203.0.113.10")
             / TCP(sport=50000, dport=443, flags="PA")
             / Raw(build_client_hello("www.example.com")),
-
             Ether(src="aa:bb:cc:dd:ee:01", dst="ff:ff:ff:ff:ff:ff")
             / IP(src="0.0.0.0", dst="255.255.255.255")
             / UDP(sport=68, dport=67)
@@ -340,8 +225,7 @@ class PacketProcessingTests(unittest.TestCase):
         self.assertEqual(recent_domains[0]["source"], "TLS")
 
         self.assertEqual(
-            monitor.pending_hostnames["192.168.1.40"]["hostname"],
-            "DESKTOP-ABC"
+            monitor.pending_hostnames["192.168.1.40"]["hostname"], "DESKTOP-ABC"
         )
 
         with (
@@ -355,8 +239,7 @@ class PacketProcessingTests(unittest.TestCase):
         save_domain_visits.assert_called_once_with(visits)
 
         self.assertEqual(
-            save_device_hostnames.call_args[0][0][0]["hostname"],
-            "DESKTOP-ABC"
+            save_device_hostnames.call_args[0][0][0]["hostname"], "DESKTOP-ABC"
         )
 
         self.assertEqual(monitor.pending_domains, {})

@@ -2,7 +2,6 @@ from datetime import datetime
 
 from database import get_connection
 
-
 # Uyarılar sayfasında seçilebilen zaman aralıkları (dakika).
 ALLOWED_RANGES = {60, 1440, 10080, 43200}
 DEFAULT_MINUTES = 1440
