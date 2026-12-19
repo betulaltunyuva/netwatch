@@ -29,6 +29,13 @@ class ThreatDetector:
     DNS_TRAFFIC_WINDOW = 10
     DNS_PACKET_LIMIT = 100
 
+    # UDP port taraması ayarları. Yalnızca aynı hedef cihazın
+    # iyi bilinen portları (1-1023) sayılır; böylece DNS gibi
+    # servislerin geçici portlara verdiği cevaplar alarm üretmez.
+    UDP_SCAN_WINDOW = 10
+    UDP_SCAN_PORT_LIMIT = 10
+    UDP_SCAN_MAX_PORT = 1023
+
     # Aynı uyarının tekrar oluşturulması için
     # geçmesi gereken süre.
     ALERT_COOLDOWN = 30
@@ -53,6 +60,8 @@ class ThreatDetector:
         "ICMP_FLOOD_PACKET_LIMIT",
         "DNS_TRAFFIC_WINDOW",
         "DNS_PACKET_LIMIT",
+        "UDP_SCAN_WINDOW",
+        "UDP_SCAN_PORT_LIMIT",
         "ALERT_COOLDOWN",
         "ARP_SPOOF_WINDOW",
     )
@@ -76,6 +85,9 @@ class ThreatDetector:
         # DNS paketlerinin zamanlarını tutar.
         self.dns_packets = defaultdict(deque)
 
+        # (kaynak IP, hedef IP) çiftinin denediği UDP portları.
+        self.udp_attempts = defaultdict(deque)
+
         # En son oluşturulan uyarıların zamanlarını tutar.
         self.last_alert_times = {}
 
@@ -83,6 +95,17 @@ class ThreatDetector:
         self.arp_table = {}
 
         self.last_state_cleanup = time()
+
+    def reset_settings(self):
+        """
+        Eşikleri varsayılan değerlere, ardından varsa
+        ortam değişkenlerindeki değerlere döndürür.
+        """
+
+        for setting_name in self.CONFIGURABLE_SETTINGS:
+            setattr(self, setting_name, getattr(type(self), setting_name))
+
+        self.load_settings_from_environment()
 
     def load_settings_from_environment(self):
         """
@@ -127,6 +150,7 @@ class ThreatDetector:
             (self.syn_packets, self.SYN_FLOOD_WINDOW, lambda event: event),
             (self.icmp_packets, self.ICMP_FLOOD_WINDOW, lambda event: event),
             (self.dns_packets, self.DNS_TRAFFIC_WINDOW, lambda event: event),
+            (self.udp_attempts, self.UDP_SCAN_WINDOW, lambda event: event[0]),
         )
 
         for events_by_ip, window, get_time in tracked_events:
@@ -351,6 +375,48 @@ class ThreatDetector:
 
         return None
 
+    def detect_udp_scan(
+        self, source_ip, destination_ip, destination_port, current_time
+    ):
+        """
+        Bir IP adresinin aynı cihazın çok sayıda farklı
+        UDP servis portuna paket gönderip göndermediğini
+        kontrol eder.
+        """
+
+        if (
+            destination_ip is None
+            or destination_port is None
+            or not 1 <= destination_port <= self.UDP_SCAN_MAX_PORT
+        ):
+            return None
+
+        attempts = self.udp_attempts[(source_ip, destination_ip)]
+
+        attempts.append((current_time, destination_port))
+
+        self.remove_old_port_attempts(attempts, current_time, self.UDP_SCAN_WINDOW)
+
+        unique_ports = {port for _, port in attempts}
+
+        if len(unique_ports) < self.UDP_SCAN_PORT_LIMIT:
+            return None
+
+        if not self.can_create_alert("UDP_SCAN", source_ip, current_time):
+            return None
+
+        return self.create_alert(
+            alert_type="UDP_SCAN",
+            severity="HIGH",
+            message=(
+                f"Possible UDP port scan detected from {source_ip}. "
+                f"{len(unique_ports)} different UDP service ports on "
+                f"{destination_ip} were targeted within "
+                f"{self.UDP_SCAN_WINDOW} seconds."
+            ),
+            source_ip=source_ip,
+        )
+
     def analyze_arp_reply(self, ip_value, mac_address, current_time=None):
         """
         ARP yanıtındaki IP-MAC eşleşmesini kontrol eder.
@@ -397,7 +463,14 @@ class ThreatDetector:
             source_ip=ip_value,
         )
 
-    def analyze_packet(self, source_ip, protocol, destination_port=None, tcp_flags=""):
+    def analyze_packet(
+        self,
+        source_ip,
+        protocol,
+        destination_port=None,
+        tcp_flags="",
+        destination_ip=None,
+    ):
         """
         Bir paketi bütün saldırı kurallarına göre analiz eder.
 
@@ -445,6 +518,16 @@ class ThreatDetector:
 
             if dns_alert is not None:
                 detected_alerts.append(dns_alert)
+
+            udp_scan_alert = self.detect_udp_scan(
+                source_ip=source_ip,
+                destination_ip=destination_ip,
+                destination_port=destination_port,
+                current_time=current_time,
+            )
+
+            if udp_scan_alert is not None:
+                detected_alerts.append(udp_scan_alert)
 
         return detected_alerts
 

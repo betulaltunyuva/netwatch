@@ -429,6 +429,7 @@ class NetworkMonitor:
                 protocol=protocol,
                 destination_port=destination_port,
                 tcp_flags=tcp_flags,
+                destination_ip=ip_layer.dst,
             )
 
             self.detector_error = None

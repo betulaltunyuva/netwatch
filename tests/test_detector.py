@@ -21,6 +21,46 @@ class ThreatDetectorTests(unittest.TestCase):
 
         self.assertIn("PORT_SCAN", [alert["alert_type"] for alert in alerts])
 
+    def test_udp_scan_detection(self):
+        alerts = []
+
+        for port in range(100, 110):
+            alerts.extend(
+                self.detector.analyze_packet(
+                    "10.0.0.6",
+                    "UDP",
+                    destination_port=port,
+                    destination_ip="10.0.0.1",
+                )
+            )
+
+        self.assertEqual([alert["alert_type"] for alert in alerts].count("UDP_SCAN"), 1)
+
+    def test_udp_replies_to_many_devices_are_not_a_scan(self):
+        alerts = []
+
+        # DNS cevapları ve farklı cihazlara giden paketler
+        # aynı hedefin servis portlarını taramaz.
+        for index in range(30):
+            alerts.extend(
+                self.detector.analyze_packet(
+                    "10.0.0.53",
+                    "UDP",
+                    destination_port=50000 + index,
+                    destination_ip="10.0.0.20",
+                )
+            )
+            alerts.extend(
+                self.detector.analyze_packet(
+                    "10.0.0.53",
+                    "UDP",
+                    destination_port=100 + index,
+                    destination_ip=f"10.0.1.{index}",
+                )
+            )
+
+        self.assertNotIn("UDP_SCAN", [alert["alert_type"] for alert in alerts])
+
     def test_flood_rules(self):
         cases = [
             ("TCP", 80, "S", 100, "SYN_FLOOD"),
