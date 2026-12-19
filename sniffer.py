@@ -1,11 +1,10 @@
-import os
 from collections import Counter, deque
 from datetime import datetime
 from threading import Lock
 from time import monotonic
 
 from database import save_alerts, save_packets
-from detector import threat_detector
+from detector import ThreatDetector
 from device_identity import extract_hostnames
 from device_manager import is_local_ip, save_device_hostnames, save_devices
 from domain_extractor import DomainExtractor
@@ -52,14 +51,16 @@ class NetworkMonitor:
     # için beklenecek süre (saniye).
     CAPTURE_STARTUP_CHECK = 1
 
-    def __init__(self, interface=None):
+    def __init__(self, interface=None, detector=None):
         self.lock = Lock()
 
         # Dinlenecek ağ arayüzü. Boş bırakılırsa
         # Scapy varsayılan arayüzü kullanır.
-        self.interface = (
-            interface or os.environ.get("NETWATCH_INTERFACE", "").strip() or None
-        )
+        self.interface = interface or None
+
+        # Her monitörün kendi saldırı tespit nesnesi vardır;
+        # ayarlar sayfası aynı nesneyi değiştirir.
+        self.detector = detector if detector is not None else ThreatDetector()
 
         self.sniffer = None
         self.running = False
@@ -424,7 +425,7 @@ class NetworkMonitor:
             logger.exception("Domain or hostname extraction failed")
 
         try:
-            detected_alerts = threat_detector.analyze_packet(
+            detected_alerts = self.detector.analyze_packet(
                 source_ip=ip_layer.src,
                 protocol=protocol,
                 destination_port=destination_port,
@@ -598,7 +599,7 @@ class NetworkMonitor:
             return
 
         try:
-            alert = threat_detector.analyze_arp_reply(
+            alert = self.detector.analyze_arp_reply(
                 ip_value=str(arp_layer.psrc), mac_address=str(arp_layer.hwsrc)
             )
 
@@ -838,7 +839,3 @@ def is_icmp_packet(packet):
     # Scapy her ICMPv6 mesaj türü için ayrı bir
     # katman sınıfı kullanır (ICMPv6EchoRequest vb.).
     return any(layer.__name__.startswith("ICMPv6") for layer in packet.layers())
-
-
-# Uygulama boyunca kullanılacak tek ağ izleyicisi.
-monitor = NetworkMonitor()

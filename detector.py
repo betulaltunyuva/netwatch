@@ -530,7 +530,3 @@ class ThreatDetector:
                 detected_alerts.append(udp_scan_alert)
 
         return detected_alerts
-
-
-# Uygulama boyunca kullanılacak tek saldırı tespit nesnesi.
-threat_detector = ThreatDetector()

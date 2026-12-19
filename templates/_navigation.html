@@ -3,42 +3,42 @@
     aria-label="Main navigation"
 >
     <a
-        href="{{ url_for('home') }}"
+        href="{{ url_for('main.home') }}"
         class="navigation-link{% if active_page == 'home' %} is-active{% endif %}"
     >
         Live Dashboard
     </a>
 
     <a
-        href="{{ url_for('history') }}"
+        href="{{ url_for('main.history') }}"
         class="navigation-link{% if active_page == 'history' %} is-active{% endif %}"
     >
         Traffic History
     </a>
 
     <a
-        href="{{ url_for('packet_search_page') }}"
+        href="{{ url_for('main.packet_search_page') }}"
         class="navigation-link{% if active_page == 'search' %} is-active{% endif %}"
     >
         Packet Search
     </a>
 
     <a
-        href="{{ url_for('devices_page') }}"
+        href="{{ url_for('main.devices_page') }}"
         class="navigation-link{% if active_page == 'devices' %} is-active{% endif %}"
     >
         Network Devices
     </a>
 
     <a
-        href="{{ url_for('domains_page') }}"
+        href="{{ url_for('main.domains_page') }}"
         class="navigation-link{% if active_page == 'domains' %} is-active{% endif %}"
     >
         Domains
     </a>
 
     <a
-        href="{{ url_for('alerts_page') }}"
+        href="{{ url_for('main.alerts_page') }}"
         class="navigation-link{% if active_page == 'alerts' %} is-active{% endif %}"
     >
         Alerts
@@ -53,14 +53,14 @@
     </a>
 
     <a
-        href="{{ url_for('exports_page') }}"
+        href="{{ url_for('main.exports_page') }}"
         class="navigation-link{% if active_page == 'exports' %} is-active{% endif %}"
     >
         Data Export
     </a>
 
     <a
-        href="{{ url_for('settings_page') }}"
+        href="{{ url_for('main.settings_page') }}"
         class="navigation-link navigation-icon-link{% if active_page == 'settings' %} is-active{% endif %}"
         aria-label="Settings"
         title="Settings"

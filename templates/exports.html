@@ -116,7 +116,7 @@
                 </ul>
 
                 <form
-                    action="{{ url_for('export_packets_csv') }}"
+                    action="{{ url_for('main.export_packets_csv') }}"
                     method="get"
                     class="export-form"
                 >
@@ -178,7 +178,7 @@
                 </ul>
 
                 <form
-                    action="{{ url_for('export_alerts_csv') }}"
+                    action="{{ url_for('main.export_alerts_csv') }}"
                     method="get"
                     class="export-form"
                 >
@@ -250,7 +250,7 @@
 
                     <a
                         id="pcap-download-button"
-                        href="{{ url_for('export_capture_pcap') }}"
+                        href="{{ url_for('main.export_capture_pcap') }}"
                         class="download-button"
                     >
                         Download PCAP

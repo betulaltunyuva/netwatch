@@ -1,7 +1,7 @@
 import os
 
 from database import get_connection
-from detector import ThreatDetector, threat_detector
+from detector import ThreatDetector
 from logger import get_logger
 
 logger = get_logger(__name__)
@@ -85,7 +85,7 @@ def get_retention_days():
     return environment_retention_days()
 
 
-def apply_saved_detector_settings(detector=threat_detector):
+def apply_saved_detector_settings(detector: ThreatDetector):
     """Kaydedilmiş eşikleri çalışan dedektöre uygular."""
 
     for name, value in read_saved_settings().items():
@@ -110,7 +110,7 @@ def describe_source(name, saved):
     return "default"
 
 
-def get_settings_data(detector=threat_detector):
+def get_settings_data(detector: ThreatDetector):
     """Ayarlar sayfası için alanları ve geçerli değerleri döndürür."""
 
     saved = read_saved_settings()
@@ -189,7 +189,7 @@ def validate_settings(values):
     return clean, errors
 
 
-def save_settings(values, detector=threat_detector):
+def save_settings(values, detector: ThreatDetector):
     """
     Ayarları doğrular, kaydeder ve dedektöre hemen uygular.
     Hata varsa hiçbir ayar kaydedilmez.
@@ -218,7 +218,7 @@ def save_settings(values, detector=threat_detector):
     return {"saved": True, "errors": {}}
 
 
-def reset_settings(detector=threat_detector):
+def reset_settings(detector: ThreatDetector):
     """Kaydedilmiş bütün ayarları siler ve varsayılanlara döner."""
 
     with get_connection() as connection:

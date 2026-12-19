@@ -1,14 +1,44 @@
-import os
 import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent
+# Veritabanı dosyasının yolu. İçe aktarırken hiçbir
+# dosya açılmaz; uygulama create_app() içinde,
+# testler de kendi geçici klasörleriyle
+# configure_database() çağırır. Yapılandırılmadan
+# bağlantı açılmaya çalışılırsa hata verilir; böylece
+# hiçbir kod sessizce gerçek veritabanına yazamaz.
+DATABASE_PATH: Path | None = None
 
-# Veritabanı klasörü NETWATCH_DATA_DIR ortam
-# değişkeniyle değiştirilebilir.
-DATA_DIR = Path(os.environ.get("NETWATCH_DATA_DIR", "").strip() or BASE_DIR / "data")
-DATABASE_PATH = DATA_DIR / "netwatch.db"
+
+class DatabaseNotConfiguredError(RuntimeError):
+    """configure_database() çağrılmadan veritabanı kullanıldı."""
+
+
+def configure_database(database_path) -> Path | None:
+    """
+    Kullanılacak veritabanı dosyasını belirler ve
+    önceki yolu döndürür (testlerde geri almak için).
+    None verilirse yapılandırma kaldırılır.
+    """
+
+    global DATABASE_PATH
+
+    previous_path = DATABASE_PATH
+    DATABASE_PATH = Path(database_path) if database_path is not None else None
+
+    return previous_path
+
+
+def get_database_path() -> Path:
+    """Yapılandırılmış veritabanı yolunu döndürür."""
+
+    if DATABASE_PATH is None:
+        raise DatabaseNotConfiguredError(
+            "The database is not configured. Call configure_database() first."
+        )
+
+    return DATABASE_PATH
 
 
 class ClosingConnection(sqlite3.Connection):
@@ -32,9 +62,10 @@ class ClosingConnection(sqlite3.Connection):
 def get_connection():
     """SQLite veritabanına bağlantı oluşturur."""
 
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    database_path = get_database_path()
+    database_path.parent.mkdir(parents=True, exist_ok=True)
 
-    connection = sqlite3.connect(DATABASE_PATH, timeout=10, factory=ClosingConnection)
+    connection = sqlite3.connect(database_path, timeout=10, factory=ClosingConnection)
 
     connection.row_factory = sqlite3.Row
 
@@ -651,11 +682,12 @@ def get_database_size():
     sayılır.
     """
 
+    database_path = get_database_path()
     total = 0
 
     for suffix in ("", "-wal", "-shm"):
         try:
-            total += Path(f"{DATABASE_PATH}{suffix}").stat().st_size
+            total += Path(f"{database_path}{suffix}").stat().st_size
 
         except OSError:
             continue
