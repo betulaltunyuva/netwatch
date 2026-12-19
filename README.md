@@ -142,7 +142,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 | 🧹 Data Retention | Deletes old records automatically every hour or manually from the Export page, then shrinks the database file |
 | 🩺 Capture Health Check | Detects capture failures and skips malformed packets without stopping |
 | 🔐 Local Security | Host validation, CSRF protection, and a strict Content-Security-Policy without inline scripts |
-| 🧪 Automated Tests | 72 tests plus formatting and lint checks, run automatically with GitHub Actions |
+| 🧪 Automated Tests | 81 tests plus formatting and lint checks, run automatically with GitHub Actions |
 | 📴 Offline Assets | Uses local Chart.js and Socket.IO files without CDN dependency |
 | 🧾 Rotating Logs | Prevents unlimited log file growth |
 | 🧪 Sample Mode | Provides demonstration data when live capture is unavailable |
@@ -189,7 +189,7 @@ flowchart TD
 4. `DomainExtractor` reads domain names and `device_identity` reads device name announcements from the packets.
 5. `ThreatDetector` checks traffic against rule-based detection thresholds.
 6. A background loop writes packets, alerts, devices, domains, and device names to SQLite in batches once per second, so slow disk access never blocks packet capture. If the database cannot be written for a long time, the oldest pending records are dropped to limit memory use and the dashboard reports how many were lost.
-7. Flask provides web pages and JSON API endpoints.
+7. Flask provides web pages and JSON API endpoints. `create_app()` builds the application from a single configuration object, so nothing is opened or started just by importing a module.
 8. Flask-SocketIO sends live updates to the dashboard.
 9. Chart.js displays historical traffic information.
 10. Export tools prepare packet CSV, alert CSV, and PCAP files.
@@ -365,7 +365,8 @@ Netwatch/
 │       └── tests.yml          # CI: lint, format check, and tests on every push
 │
 ├── alert_manager.py           # Alert filters and seen status
-├── app.py                     # Flask routes, security, live update loop
+├── app.py                     # create_app(), routes, security, live update loop
+├── config.py                  # All settings, read from NETWATCH_* variables
 ├── database.py                # SQLite schema, migrations, history, cleanup
 ├── detector.py                # Rule-based threat detection
 ├── device_identity.py         # Device names, manufacturers, private MACs
@@ -407,6 +408,7 @@ Netwatch/
 │   └── settings.html
 │
 └── tests/
+    ├── support.py             # Temporary database and test app helpers
     ├── test_alerts.py
     ├── test_app.py
     ├── test_database.py
@@ -414,6 +416,7 @@ Netwatch/
     ├── test_device_identity.py
     ├── test_domains.py
     ├── test_hardening.py
+    ├── test_isolation.py
     ├── test_settings.py
     └── test_sniffer.py
 ```
@@ -512,6 +515,7 @@ NetWatch is configured with environment variables:
 | `NETWATCH_PORT` | `5000` | Port of the local web dashboard |
 | `NETWATCH_RETENTION_DAYS` | `30` | Records older than this are deleted automatically every hour (`0` disables it, max `365`) |
 | `NETWATCH_DATA_DIR` | `data/` | Folder where the SQLite database is stored |
+| `NETWATCH_LOG_DIR` | `logs/` | Folder where the rotating log file is written |
 | `NETWATCH_SECRET_KEY` | Random per run | Fixed Flask secret key |
 | `NETWATCH_DEBUG` | `0` | Set to `1` to enable Flask debug mode |
 | `NETWATCH_<SETTING>` | See [Custom Thresholds](#custom-thresholds) | Detection thresholds |
@@ -543,12 +547,18 @@ python -m unittest discover -s tests -v
 Expected result:
 
 ```text
-Ran 72 tests
+Ran 81 tests
 
 OK
 ```
 
-The tests use a temporary database and never modify `data/netwatch.db`. They also run automatically on GitHub Actions for every push and pull request, together with formatting and lint checks.
+Every test uses its own temporary folder, so the tests never touch `data/netwatch.db` or `logs/`. This is enforced in three ways:
+
+- The database has no default location: opening it before `configure_database()` (or `create_app()`) raises an error instead of silently using the real file.
+- A test imports every module in a fresh Python process and checks that no database, log file, or global monitor is created.
+- On GitHub Actions the build fails if a `data/` or `logs/` folder exists after the tests.
+
+The tests run automatically on GitHub Actions for every push and pull request, together with formatting and lint checks.
 
 To run the same code checks locally:
 
@@ -569,6 +579,7 @@ ruff check .
 | Packet capture | Sample mode, batch database writes, capture failure detection, malformed packets, IPv6 and ICMPv6 processing, ARP alerts, collecting domains and device names |
 | Domain visibility | Domain validation, TLS SNI parsing, split ClientHello reassembly, HTTP Host header, DNS queries, aggregation, filters, cleanup |
 | Alerts | Time, severity, type, status, and text filters, marking alerts as seen, migration of older databases |
+| Isolation | No files opened on import, no default database, separate detector per app, configuration from environment variables |
 | Settings | Saving, range validation, applying to the running detector, keeping values after restart, reset to environment or defaults |
 | Hardening | CSV formula injection, batch device writes outside the capture thread, pending record limit |
 | Device identification | Manufacturer lookup, private MAC detection, DHCP and mDNS hostnames, device names on the Devices page, this computer |
