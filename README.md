@@ -14,6 +14,16 @@ NetWatch captures local network traffic, analyzes packet metadata, detects suspi
 ![Socket.IO](https://img.shields.io/badge/Socket.IO-Real--Time-010101?style=for-the-badge&logo=socketdotio&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-Database-003B57?style=for-the-badge&logo=sqlite&logoColor=white)
 [![Tests](https://img.shields.io/github/actions/workflow/status/betulaltunyuva/Netwatch/tests.yml?branch=main&style=for-the-badge&label=Tests&logo=githubactions&logoColor=white)](https://github.com/betulaltunyuva/Netwatch/actions/workflows/tests.yml)
+[![Code style: Ruff](https://img.shields.io/badge/Code%20Style-Ruff-D7FF64?style=for-the-badge&logo=ruff&logoColor=black)](https://docs.astral.sh/ruff/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge)](LICENSE)
+
+<br>
+
+<img src="images/dashboard.png" width="820" alt="NetWatch Live Dashboard with packet counters, live data badge, a port scan alert and top source IPs">
+
+<br>
+
+**[✨ Features](#-key-features)** · **[📸 Screenshots](#-screenshots)** · **[⚡ Quick Start](#-quick-start)** · **[🚨 Detection Rules](#-detection-rules)** · **[🔐 Security](#-security-and-privacy)**
 
 </div>
 
@@ -29,12 +39,35 @@ NetWatch also shows which domains devices connect to, identifies devices by name
 
 If live packet capture cannot be started, the application detects the problem and switches to sample data mode so that the dashboard can still be explored.
 
+> [!NOTE]
 > NetWatch is designed for educational, cybersecurity learning, and portfolio purposes. It is not intended to replace a production-grade IDS or SIEM platform.
+
+### At a Glance
+
+| 📡 See | 🚨 Detect | 🛠️ Manage |
+|---|---|---|
+| Live traffic, per-minute history, devices with names and manufacturers, and the domains they visit | TCP and UDP port scans, SYN and ICMP floods, high DNS traffic, and ARP spoofing | Alert history, thresholds from a settings page, CSV and PCAP export, and automatic cleanup |
+
+---
+
+## ⚡ Quick Start
+
+```bash
+git clone https://github.com/betulaltunyuva/Netwatch.git
+cd Netwatch
+python -m venv venv
+venv\Scripts\activate          # Linux or macOS: source venv/bin/activate
+pip install -r requirements.txt
+python app.py
+```
+
+Then open **http://127.0.0.1:5000**. Live capture usually needs administrator rights (and [Npcap](https://npcap.com/) on Windows); without them NetWatch starts in sample data mode, so you can still explore every page. See [Installation](#-installation) for details.
 
 ---
 
 ## 📌 Contents
 
+- [Quick Start](#-quick-start)
 - [Screenshots](#-screenshots)
 - [Key Features](#-key-features)
 - [Application Pages](#-application-pages)
@@ -52,6 +85,7 @@ If live packet capture cannot be started, the application detects the problem an
 - [Limitations](#-limitations)
 - [Future Improvements](#-future-improvements)
 - [Author](#-author)
+- [License](#-license)
 
 ---
 
@@ -67,24 +101,24 @@ If live packet capture cannot be started, the application detects the problem an
     <td align="center"><b>🖥️ Network Devices</b> — device names, manufacturers and top domains</td>
   </tr>
   <tr>
-    <td width="50%"><img src="images/alerts.png" width="410" alt="Alerts page with severity, type, status and text filters, summary cards and an alert history table with Mark as Seen buttons"></td>
-    <td width="50%"><img src="images/dashboard.png" width="410" alt="Live Dashboard with packet counters, live data badge, a port scan alert and top source IPs"></td>
+    <td width="50%"><img src="images/alerts.png" width="410" alt="Alerts page with severity, type, status and text filters, summary cards and an alert history table including a UDP scan, with Mark as Seen buttons"></td>
+    <td width="50%"><img src="images/settings.png" width="410" alt="Settings page with detection threshold fields, allowed ranges, the automatic cleanup period and Save and Reset buttons"></td>
   </tr>
   <tr>
     <td align="center"><b>🔔 Alerts</b> — alert history with filters and seen status</td>
-    <td align="center"><b>📡 Live Dashboard</b> — real-time packet counts, data mode and security alerts</td>
+    <td align="center"><b>⚙️ Settings</b> — detection thresholds and data retention, applied instantly</td>
   </tr>
   <tr>
     <td width="50%"><img src="images/history.png" width="410" alt="Traffic History with protocol totals, transferred data and a per-minute traffic chart"></td>
-    <td width="50%"><img src="images/exports.png" width="410" alt="Data Export page with packet CSV, alert CSV and PCAP download cards"></td>
+    <td width="50%"><img src="images/exports.png" width="410" alt="Data Export page with record counts, database size and packet CSV, alert CSV and PCAP download cards"></td>
   </tr>
   <tr>
     <td align="center"><b>🕒 Traffic History</b> — per-minute traffic chart and protocol totals</td>
-    <td align="center"><b>📤 Data Export</b> — CSV and PCAP downloads and database cleanup</td>
+    <td align="center"><b>📤 Data Export</b> — CSV and PCAP downloads, database size and cleanup</td>
   </tr>
 </table>
 
-<sub>Screenshots use demo data: the devices, domains and traffic shown are fictional.</sub>
+<sub>The Live Dashboard is shown at the top. All screenshots use demo data: the devices, domains, alerts and traffic shown are fictional.</sub>
 
 ---
 
@@ -131,6 +165,23 @@ If live packet capture cannot be started, the application detects the problem an
 ---
 
 ## ⚙️ How It Works
+
+```mermaid
+flowchart LR
+    NIC([Network interface]) --> Scapy[Scapy capture]
+    Scapy --> Monitor[NetworkMonitor]
+    Monitor --> Detector[ThreatDetector]
+    Monitor --> Names[Domain and device<br>name extraction]
+    Settings[(Settings page)] -. thresholds .-> Detector
+    Detector --> Queue[Pending records]
+    Names --> Queue
+    Monitor --> Queue
+    Queue -- batch, once per second --> DB[(SQLite)]
+    Monitor -- live summary --> SocketIO[Flask-SocketIO]
+    DB --> API[Flask pages and JSON API]
+    SocketIO --> Browser([Browser dashboard])
+    API --> Browser
+```
 
 1. Scapy captures packets visible to the selected network interface.
 2. `NetworkMonitor` extracts packet metadata from IPv4, IPv6, and ARP packets.
@@ -304,6 +355,9 @@ PCAP files can be opened and analyzed using applications such as Wireshark.
 
 ## 📁 Project Structure
 
+<details>
+<summary><b>Show the file tree</b></summary>
+
 ```text
 Netwatch/
 ├── .github/
@@ -363,6 +417,8 @@ Netwatch/
     ├── test_settings.py
     └── test_sniffer.py
 ```
+
+</details>
 
 The virtual environment, SQLite database, logs, cache files, and generated PCAP files are excluded from Git.
 
@@ -433,6 +489,9 @@ Press `Ctrl + C` in the terminal to stop the application.
 
 ### 🪟 Windows Packet Capture
 
+> [!TIP]
+> If the dashboard shows **Sample Data**, live capture could not start. The steps below usually fix it.
+
 Live network capture may require:
 
 - Running VS Code or the terminal as Administrator
@@ -499,6 +558,9 @@ ruff format --check .
 ruff check .
 ```
 
+<details>
+<summary><b>What the tests cover</b></summary>
+
 | Area | Covered Behavior |
 |---|---|
 | Web application | Pages, JSON API endpoints, security headers, Host header validation, CSRF protection of the cleanup, alert, and settings endpoints, templates without inline scripts |
@@ -510,6 +572,8 @@ ruff check .
 | Settings | Saving, range validation, applying to the running detector, keeping values after restart, reset to environment or defaults |
 | Hardening | CSV formula injection, batch device writes outside the capture thread, pending record limit |
 | Device identification | Manufacturer lookup, private MAC detection, DHCP and mDNS hostnames, device names on the Devices page, this computer |
+
+</details>
 
 ---
 
@@ -550,6 +614,8 @@ ruff check .
 
 ## 🔮 Future Improvements
 
+Ideas for the next versions:
+
 - More detection rules (distributed SYN flood, suspicious ports)
 - IPv6 device discovery
 - Domain CSV export
@@ -562,11 +628,13 @@ ruff check .
 
 ## 👩‍💻 Author
 
-**Betül Altunyuva**
+**Betül Altunyuva** · Software Engineering Student
 
-Software Engineering Student
+[![GitHub](https://img.shields.io/badge/GitHub-betulaltunyuva-181717?style=flat-square&logo=github)](https://github.com/betulaltunyuva)
 
-[GitHub Profile](https://github.com/betulaltunyuva)
+## 📄 License
+
+This project is licensed under the [MIT License](LICENSE).
 
 ---
 
