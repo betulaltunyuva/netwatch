@@ -99,16 +99,16 @@ If live packet capture cannot be started, the application detects the problem an
 | 🔍 Advanced Packet Search | Filters stored packets by IP address, protocol, port, and time |
 | 🌐 Domain Visibility | Shows which domains each device connects to, from DNS lookups, HTTPS server names (SNI), and HTTP Host headers |
 | 🖥️ Device Identification | Names devices from DHCP and mDNS announcements and looks up the manufacturer from the MAC address (offline) |
-| 🚨 Threat Detection | Detects port scans, SYN floods, ICMP floods, high DNS traffic, and ARP spoofing |
+| 🚨 Threat Detection | Detects TCP and UDP port scans, SYN floods, ICMP floods, high DNS traffic, and ARP spoofing |
 | 🔔 Alert History | Filters past alerts by time, severity, type, and source, and marks them as seen; the menu shows the number of unseen alerts |
-| 🎛️ Configurable Thresholds | Detection limits can be changed with environment variables |
+| ⚙️ Settings Page | Detection thresholds and the retention period can be changed in the browser and take effect immediately |
 | 💾 SQLite Storage | Stores packet metadata, alerts, and device information |
 | 📤 CSV Export | Exports packet records and security alerts, protected against spreadsheet formula injection |
 | 📦 PCAP Export | Exports recent raw packets for Wireshark analysis |
-| 🧹 Data Retention | Deletes old records automatically every hour or manually from the Export page |
+| 🧹 Data Retention | Deletes old records automatically every hour or manually from the Export page, then shrinks the database file |
 | 🩺 Capture Health Check | Detects capture failures and skips malformed packets without stopping |
 | 🔐 Local Security | Host validation, CSRF protection, and a strict Content-Security-Policy without inline scripts |
-| 🧪 Automated Tests | 59 tests plus formatting and lint checks, run automatically with GitHub Actions |
+| 🧪 Automated Tests | 72 tests plus formatting and lint checks, run automatically with GitHub Actions |
 | 📴 Offline Assets | Uses local Chart.js and Socket.IO files without CDN dependency |
 | 🧾 Rotating Logs | Prevents unlimited log file growth |
 | 🧪 Sample Mode | Provides demonstration data when live capture is unavailable |
@@ -125,7 +125,8 @@ If live packet capture cannot be started, the application detects the problem an
 | Network Devices | `/devices` | Lists local devices with name, manufacturer, status, packet count, and top domains |
 | Domains | `/domains` | Shows top domains and per-device activity for the last hour, day, week, or month |
 | Alerts | `/alerts` | Lists past security alerts with filters and lets you mark them as seen |
-| Data Export | `/exports` | Downloads CSV and PCAP files and manages data retention |
+| Data Export | `/exports` | Downloads CSV and PCAP files, shows the database size, and manages data retention |
+| Settings | `/settings` | Changes detection thresholds and the automatic cleanup period (gear icon in the menu) |
 
 ---
 
@@ -187,18 +188,21 @@ NetWatch uses lightweight rule-based threat detection.
 
 | Detection | Rule | Severity |
 |---|---|---|
-| Port Scan | 15 different destination ports within 10 seconds | High |
+| Port Scan | 15 different TCP destination ports within 10 seconds | High |
+| UDP Port Scan | 10 different UDP service ports (1–1023) on the same device within 10 seconds | High |
 | SYN Flood | 100 SYN packets within 5 seconds | Critical |
 | ICMP Flood | 50 ICMP packets within 10 seconds | High |
 | High DNS Traffic | 100 DNS packets within 10 seconds | Medium |
 | ARP Spoofing | The same IP address is announced with a different MAC address within 5 minutes | High |
 | Alert Cooldown | Prevents the same alert from repeating for 30 seconds | — |
 
-Both IPv4 and IPv6 traffic is analyzed (ICMPv6 is counted as ICMP). Longer gaps between MAC changes are treated as normal DHCP address reassignment, not ARP spoofing.
+Both IPv4 and IPv6 traffic is analyzed (ICMPv6 is counted as ICMP). The UDP rule counts only well-known service ports on a single target, so DNS replies and other answers sent to random high ports do not trigger it. Longer gaps between MAC changes are treated as normal DHCP address reassignment, not ARP spoofing.
 
 ### Custom Thresholds
 
-Detection thresholds can be changed without editing the code by setting environment variables named `NETWATCH_<SETTING>`:
+The easiest way to change a threshold is the **Settings** page (gear icon in the menu). Each value is checked against an allowed range, saved in the local database, and applied immediately without restarting NetWatch. **Reset to Defaults** removes the saved values.
+
+Thresholds can also be set with environment variables named `NETWATCH_<SETTING>`. A value saved on the Settings page takes priority over the environment variable.
 
 ```powershell
 $env:NETWATCH_PORT_SCAN_PORT_LIMIT = "25"
@@ -210,6 +214,8 @@ python app.py
 |---|---|---|
 | `PORT_SCAN_WINDOW` | 10 | seconds |
 | `PORT_SCAN_PORT_LIMIT` | 15 | ports |
+| `UDP_SCAN_WINDOW` | 10 | seconds |
+| `UDP_SCAN_PORT_LIMIT` | 10 | ports |
 | `SYN_FLOOD_WINDOW` | 5 | seconds |
 | `SYN_FLOOD_PACKET_LIMIT` | 100 | packets |
 | `ICMP_FLOOD_WINDOW` | 10 | seconds |
@@ -250,10 +256,10 @@ Packet and alert records are written to SQLite in batches by a background loop. 
 
 Old data is removed in two ways:
 
-- **Automatically:** once per hour, records older than `NETWATCH_RETENTION_DAYS` (default: 30 days) are deleted. Set it to `0` to disable automatic cleanup.
+- **Automatically:** once per hour, records older than the retention period (default: 30 days) are deleted. The period is set on the Settings page or with `NETWATCH_RETENTION_DAYS`; `0` disables automatic cleanup.
 - **Manually:** from the Data Export page, keeping the latest 7, 30, 90, or 365 days.
 
-Each cleanup removes old packet, alert, and domain records, and devices that have not been seen during the retention period.
+Each cleanup removes old packet, alert, and domain records, and devices that have not been seen during the retention period. After a manual cleanup the database file is compacted (`VACUUM`), so the freed space goes back to the disk; the Data Export page shows the size before and after.
 
 ---
 
@@ -315,6 +321,7 @@ Netwatch/
 ├── export_manager.py          # CSV and PCAP export
 ├── logger.py                  # Rotating log configuration
 ├── packet_search.py           # Packet search filters
+├── settings_manager.py        # Settings page: validation, storage, defaults
 ├── sniffer.py                 # Packet capture and live statistics
 ├── requirements.txt
 ├── requirements-dev.txt       # Development tools (Ruff)
@@ -342,7 +349,8 @@ Netwatch/
 │   ├── devices.html
 │   ├── domains.html
 │   ├── alerts.html
-│   └── exports.html
+│   ├── exports.html
+│   └── settings.html
 │
 └── tests/
     ├── test_alerts.py
@@ -352,6 +360,7 @@ Netwatch/
     ├── test_device_identity.py
     ├── test_domains.py
     ├── test_hardening.py
+    ├── test_settings.py
     └── test_sniffer.py
 ```
 
@@ -475,7 +484,7 @@ python -m unittest discover -s tests -v
 Expected result:
 
 ```text
-Ran 59 tests
+Ran 72 tests
 
 OK
 ```
@@ -492,12 +501,13 @@ ruff check .
 
 | Area | Covered Behavior |
 |---|---|
-| Web application | Pages, JSON API endpoints, security headers, Host header validation, CSRF protection of the cleanup and alert endpoints, templates without inline scripts |
-| Database | Packet search, CSV export, device tracking, retention cleanup, device packet counters, database migration, filling empty history minutes |
-| Threat detection | Port scan, SYN / ICMP / DNS floods, ARP spoofing, thresholds from environment variables, memory cleanup |
+| Web application | Pages, JSON API endpoints, security headers, Host header validation, CSRF protection of the cleanup, alert, and settings endpoints, templates without inline scripts |
+| Database | Packet search, CSV export, device tracking, retention cleanup, database compaction and size, device packet counters, database migration, filling empty history minutes |
+| Threat detection | TCP and UDP port scans (without false alarms from DNS replies), SYN / ICMP / DNS floods, ARP spoofing, thresholds from environment variables, memory cleanup |
 | Packet capture | Sample mode, batch database writes, capture failure detection, malformed packets, IPv6 and ICMPv6 processing, ARP alerts, collecting domains and device names |
 | Domain visibility | Domain validation, TLS SNI parsing, split ClientHello reassembly, HTTP Host header, DNS queries, aggregation, filters, cleanup |
 | Alerts | Time, severity, type, status, and text filters, marking alerts as seen, migration of older databases |
+| Settings | Saving, range validation, applying to the running detector, keeping values after restart, reset to environment or defaults |
 | Hardening | CSV formula injection, batch device writes outside the capture thread, pending record limit |
 | Device identification | Manufacturer lookup, private MAC detection, DHCP and mDNS hostnames, device names on the Devices page, this computer |
 
@@ -507,7 +517,7 @@ ruff check .
 
 - The application listens only on `127.0.0.1`.
 - Requests are accepted only with a `127.0.0.1` or `localhost` Host header. This blocks DNS rebinding attacks that would otherwise let a malicious website read local NetWatch data.
-- Endpoints that change data (cleanup and marking alerts as seen) accept only JSON requests from the local dashboard, which blocks cross-site request forgery (CSRF).
+- Endpoints that change data (cleanup, marking alerts as seen, and saving settings) accept only JSON requests from the local dashboard, which blocks cross-site request forgery (CSRF).
 - Socket.IO connections are restricted to local application addresses.
 - A strict Content-Security-Policy header allows pages to load only local script and style files and connect only to the local server. Inline scripts are not allowed, which limits the impact of cross-site scripting (XSS).
 - Text values in CSV exports that start with `=`, `+`, `-`, or `@` are prefixed with `'`, so spreadsheet programs do not run them as formulas.
@@ -540,9 +550,7 @@ ruff check .
 
 ## 🔮 Future Improvements
 
-- Reclaiming disk space after cleanup (`VACUUM`) and showing the database size
-- More detection rules (UDP port scan, distributed SYN flood, suspicious ports)
-- Editing detection thresholds from a settings page
+- More detection rules (distributed SYN flood, suspicious ports)
 - IPv6 device discovery
 - Domain CSV export
 - Recognizing more device types (e.g. NetBIOS names, DHCP vendor class)
