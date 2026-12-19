@@ -26,6 +26,18 @@ body {
     margin-bottom: 20px;
 }
 
+/* Yer daraldığında önce başlık alt satıra geçer;
+   menü mümkün olduğunca tek satırda kalır. */
+.page-header > :first-child {
+    flex: 1 1 0;
+    min-width: 190px;
+}
+
+.page-header > .navigation-buttons {
+    flex: 0 1 auto;
+    justify-content: flex-end;
+}
+
 h1 {
     margin-top: 0;
     margin-bottom: 10px;
@@ -448,6 +460,14 @@ h1 {
 
     .page-header {
         flex-direction: column;
+    }
+
+    .page-header > :first-child {
+        flex: none;
+    }
+
+    .page-header > .navigation-buttons {
+        justify-content: flex-start;
     }
 
     .navigation-buttons {
@@ -1152,11 +1172,24 @@ h1 {
     display: block;
 }
 
+/* Geniş ekranda yalnızca simge görünür; yazı
+   telefon görünümünde gösterilir. */
+.navigation-icon-text {
+    display: none;
+    margin-left: 8px;
+}
+
+@media (max-width: 600px) {
+    .navigation-icon-text {
+        display: inline;
+    }
+}
+
 
 /* Ayarlar sayfası */
 .settings-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
     gap: 16px 24px;
 }
 
