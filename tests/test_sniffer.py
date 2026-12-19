@@ -228,7 +228,10 @@ class PacketProcessingTests(unittest.TestCase):
             monitor.pending_hostnames["192.168.1.40"]["hostname"], "DESKTOP-ABC"
         )
 
+        # Kayıt fonksiyonlarının hepsi taklit edilir; test
+        # gerçek data/netwatch.db dosyasına yazmamalıdır.
         with (
+            patch("sniffer.save_devices", return_value=1),
             patch("sniffer.save_packets"),
             patch("sniffer.save_alerts"),
             patch("sniffer.save_domain_visits") as save_domain_visits,
