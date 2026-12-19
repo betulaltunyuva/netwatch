@@ -167,17 +167,17 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 ## ⚙️ How It Works
 
 ```mermaid
-flowchart LR
-    NIC([Network interface]) --> Scapy[Scapy capture]
-    Scapy --> Monitor[NetworkMonitor]
-    Monitor --> Detector[ThreatDetector]
-    Monitor --> Names[Domain and device<br>name extraction]
-    Settings[(Settings page)] -. thresholds .-> Detector
-    Detector --> Queue[Pending records]
+flowchart TD
+    NIC([Network interface]) --> Scapy[Scapy packet capture]
+    Scapy --> Monitor[NetworkMonitor<br>live statistics]
+    Monitor --> Detector[ThreatDetector<br>rule-based alerts]
+    Monitor --> Names[Domains and<br>device names]
+    Settings[Settings page] -. thresholds .-> Detector
+    Monitor --> Queue[Pending records]
+    Detector --> Queue
     Names --> Queue
-    Monitor --> Queue
-    Queue -- batch, once per second --> DB[(SQLite)]
-    Monitor -- live summary --> SocketIO[Flask-SocketIO]
+    Queue -- batch write every second --> DB[(SQLite)]
+    Monitor -- live updates --> SocketIO[Flask-SocketIO]
     DB --> API[Flask pages and JSON API]
     SocketIO --> Browser([Browser dashboard])
     API --> Browser
