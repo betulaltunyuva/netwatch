@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>NetWatch - Settings</title>
+
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='style.css') }}"
+    >
+</head>
+
+<body>
+
+    <div class="container">
+
+        <!-- Sayfa başlığı -->
+        <div class="page-header">
+
+            <div>
+                <h1>NetWatch</h1>
+
+                <p class="subtitle">
+                    Detection Thresholds and Data Retention
+                </p>
+            </div>
+
+            {% set active_page = "settings" %}
+            {% include "_navigation.html" %}
+
+        </div>
+
+        <form
+            id="settings-form"
+            novalidate
+        >
+
+            <!-- Tespit eşikleri -->
+            <div class="search-panel">
+
+                <h2>Detection Thresholds</h2>
+
+                <div
+                    id="detector-settings"
+                    class="settings-grid"
+                >
+                    <p class="setting-meta">Loading settings...</p>
+                </div>
+
+            </div>
+
+            <!-- Saklama süresi -->
+            <div class="search-panel">
+
+                <h2>Automatic Cleanup</h2>
+
+                <div
+                    id="retention-settings"
+                    class="settings-grid"
+                ></div>
+
+                <p class="setting-meta">
+                    Records older than this are deleted automatically
+                    once an hour. Enter 0 to turn automatic cleanup off.
+                </p>
+
+            </div>
+
+            <div class="form-actions">
+
+                <button
+                    type="submit"
+                    id="save-settings-button"
+                    class="primary-button"
+                >
+                    Save Settings
+                </button>
+
+                <button
+                    type="button"
+                    id="reset-settings-button"
+                    class="secondary-button"
+                >
+                    Reset to Defaults
+                </button>
+
+                <span
+                    id="settings-message"
+                    class="settings-message"
+                    role="status"
+                ></span>
+
+            </div>
+
+        </form>
+
+        <!-- Bilgilendirme -->
+        <div class="device-information-box">
+
+            <h2>About Settings</h2>
+
+            <p>
+                Changes take effect immediately, without restarting
+                NetWatch, and are kept in the local database. Values
+                set with NETWATCH_* environment variables are used
+                until you save a different value here. Lower limits
+                catch attacks sooner but can raise more false alarms.
+            </p>
+
+        </div>
+
+    </div>
+
+    <script src="{{ url_for('static', filename='js/common.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/settings.js') }}"></script>
+
+</body>
+
+</html>

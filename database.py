@@ -644,6 +644,49 @@ def normalize_retention_days(days):
     return max(1, min(days, 365))
 
 
+def get_database_size():
+    """
+    Veritabanının diskte kapladığı alanı bayt olarak
+    döndürür. WAL ve paylaşılan bellek dosyaları da
+    sayılır.
+    """
+
+    total = 0
+
+    for suffix in ("", "-wal", "-shm"):
+        try:
+            total += Path(f"{DATABASE_PATH}{suffix}").stat().st_size
+
+        except OSError:
+            continue
+
+    return total
+
+
+def compact_database():
+    """
+    Silinen kayıtların bıraktığı boş alanı diske
+    geri verir ve (önceki boyut, sonraki boyut) döndürür.
+
+    VACUUM bir işlem içinde çalışamaz; bu yüzden
+    with bloğu yerine bağlantı ayrıca kapatılır.
+    """
+
+    size_before = get_database_size()
+
+    connection = get_connection()
+
+    try:
+        connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        connection.execute("VACUUM")
+        connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+
+    finally:
+        connection.close()
+
+    return size_before, get_database_size()
+
+
 def cleanup_old_records(days=30):
     """
     Seçilen süreden eski paket, güvenlik uyarısı,

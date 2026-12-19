@@ -1,13 +1,20 @@
 import atexit
 import os
 import secrets
+import sqlite3
 from time import monotonic
 
 from flask import Flask, abort, jsonify, render_template, request, send_file
 from flask_socketio import SocketIO
 
 from alert_manager import acknowledge_alerts, get_alerts_data, get_new_alert_count
-from database import cleanup_old_records, get_history_data, init_database
+from database import (
+    cleanup_old_records,
+    compact_database,
+    get_database_size,
+    get_history_data,
+    init_database,
+)
 from device_manager import get_devices_data
 from domain_manager import get_domains_data
 from export_manager import (
@@ -18,6 +25,13 @@ from export_manager import (
 )
 from logger import get_logger
 from packet_search import search_packets
+from settings_manager import (
+    apply_saved_detector_settings,
+    get_retention_days,
+    get_settings_data,
+    reset_settings,
+    save_settings,
+)
 from sniffer import monitor
 
 logger = get_logger(__name__)
@@ -52,29 +66,8 @@ def get_server_port():
     return 5000
 
 
-def get_retention_days():
-    """
-    Otomatik veri temizliği için saklama süresini
-    NETWATCH_RETENTION_DAYS ortam değişkeninden okur.
-    0 verilirse otomatik temizlik kapatılır.
-    """
-
-    try:
-        days = int(os.environ.get("NETWATCH_RETENTION_DAYS", 30))
-
-    except (TypeError, ValueError):
-        return 30
-
-    if days <= 0:
-        return 0
-
-    return min(days, 365)
-
-
 SERVER_HOST = "127.0.0.1"
 SERVER_PORT = get_server_port()
-
-RETENTION_DAYS = get_retention_days()
 
 # Otomatik temizliğin kaç saniyede bir çalışacağı.
 CLEANUP_INTERVAL_SECONDS = 3600
@@ -111,6 +104,13 @@ socketio = SocketIO(app, cors_allowed_origins=ALLOWED_ORIGINS)
 
 # Veritabanını ve tabloları oluşturur.
 init_database()
+
+# Ayarlar sayfasında kaydedilmiş tespit eşiklerini uygular.
+try:
+    apply_saved_detector_settings()
+
+except Exception:
+    logger.exception("Saved detection settings could not be applied")
 
 
 @app.after_request
@@ -329,6 +329,49 @@ def acknowledge_alerts_api():
     return jsonify({"acknowledged": acknowledged, "new_alerts": get_new_alert_count()})
 
 
+@app.route("/settings")
+def settings_page():
+    """Tespit eşikleri ve saklama süresi ayarları sayfasını açar."""
+
+    return render_template("settings.html")
+
+
+@app.route("/api/settings")
+def settings_api():
+    """Geçerli ayarları JSON olarak döndürür."""
+
+    return jsonify(get_settings_data())
+
+
+@app.post("/api/settings")
+def save_settings_api():
+    """Ayarları doğrular, kaydeder ve hemen uygular."""
+
+    require_local_json_request()
+
+    result = save_settings(request.get_json(silent=True))
+
+    if not result["saved"]:
+        return jsonify(result), 400
+
+    logger.info("Settings updated from the settings page")
+
+    return jsonify({**result, "settings": get_settings_data()})
+
+
+@app.post("/api/settings/reset")
+def reset_settings_api():
+    """Kaydedilmiş ayarları siler ve varsayılanlara döner."""
+
+    require_local_json_request()
+
+    reset_settings()
+
+    logger.info("Settings reset to defaults")
+
+    return jsonify({"reset": True, "settings": get_settings_data()})
+
+
 @app.route("/exports")
 def exports_page():
     """Dışa aktarma sayfasını açar."""
@@ -346,6 +389,7 @@ def exports_information_api():
     export_information = get_export_information()
 
     export_information["pcap_packets"] = monitor.get_capture_packet_count()
+    export_information["database_size"] = get_database_size()
 
     return jsonify(export_information)
 
@@ -363,11 +407,27 @@ def cleanup_data_api():
 
     result = cleanup_old_records(days=request_data.get("retention_days", 30))
 
+    # Silinen kayıtların alanı yalnızca elle yapılan
+    # temizlikte geri kazanılır; VACUUM büyük veritabanında
+    # birkaç saniye sürebilir ve yazmaları bekletir.
+    try:
+        size_before, size_after = compact_database()
+
+    except sqlite3.Error:
+        logger.exception("Database could not be compacted")
+        size_before = size_after = get_database_size()
+
+    result["database_size_before"] = size_before
+    result["database_size"] = size_after
+
     logger.info(
-        "Old records cleaned: %s packets, %s alerts, %s devices",
+        "Old records cleaned: %s packets, %s alerts, %s devices; "
+        "database %s -> %s bytes",
         result["deleted_packets"],
         result["deleted_alerts"],
         result["deleted_devices"],
+        size_before,
+        size_after,
     )
 
     return jsonify(result)
@@ -450,10 +510,7 @@ def send_network_updates():
             # Bekleyen veritabanı kayıtlarını kaydeder.
             monitor.flush_database()
 
-            if (
-                RETENTION_DAYS
-                and monotonic() - last_cleanup >= CLEANUP_INTERVAL_SECONDS
-            ):
+            if monotonic() - last_cleanup >= CLEANUP_INTERVAL_SECONDS:
                 last_cleanup = monotonic()
                 run_automatic_cleanup()
 
@@ -471,11 +528,18 @@ def send_network_updates():
 
 def run_automatic_cleanup():
     """
-    NETWATCH_RETENTION_DAYS süresinden eski
-    kayıtları otomatik olarak temizler.
+    Saklama süresinden eski kayıtları otomatik olarak
+    temizler. Süre ayarlar sayfasından veya
+    NETWATCH_RETENTION_DAYS ile belirlenir; 0 ise
+    otomatik temizlik yapılmaz.
     """
 
-    result = cleanup_old_records(days=RETENTION_DAYS)
+    retention_days = get_retention_days()
+
+    if not retention_days:
+        return None
+
+    result = cleanup_old_records(days=retention_days)
 
     if (
         result["deleted_packets"]
@@ -486,7 +550,7 @@ def run_automatic_cleanup():
         logger.info(
             "Automatic cleanup (%s days): "
             "%s packets, %s alerts, %s devices, %s domain records",
-            RETENTION_DAYS,
+            retention_days,
             result["deleted_packets"],
             result["deleted_alerts"],
             result["deleted_devices"],

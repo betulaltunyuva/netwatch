@@ -1137,3 +1137,86 @@ h1 {
 .stats-table td.word-cell {
     overflow-wrap: normal;
 }
+
+
+/* Menüdeki ayarlar simgesi */
+.navigation-icon-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding-left: 11px;
+    padding-right: 11px;
+}
+
+.navigation-icon {
+    display: block;
+}
+
+
+/* Ayarlar sayfası */
+.settings-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 16px 24px;
+}
+
+.setting-field label {
+    display: block;
+    margin-bottom: 6px;
+    color: #e2e8f0;
+    font-size: 14px;
+    font-weight: bold;
+}
+
+.setting-input-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.setting-input-row input {
+    width: 130px;
+}
+
+.setting-unit {
+    color: #94a3b8;
+    font-size: 13px;
+}
+
+.setting-meta {
+    margin-top: 5px;
+    color: #94a3b8;
+    font-size: 12px;
+}
+
+.setting-source-saved {
+    color: #38bdf8;
+}
+
+.setting-source-environment {
+    color: #facc15;
+}
+
+.setting-error {
+    margin-top: 5px;
+    color: #fb7185;
+    font-size: 12px;
+}
+
+.setting-field input.has-error {
+    border-color: #fb7185;
+}
+
+.settings-message {
+    margin-left: 6px;
+    color: #94a3b8;
+    font-size: 14px;
+}
+
+.settings-message.is-success {
+    color: #4ade80;
+}
+
+.settings-message.is-error {
+    color: #fb7185;
+}

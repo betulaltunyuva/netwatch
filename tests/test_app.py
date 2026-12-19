@@ -50,6 +50,7 @@ class AppRouteTests(unittest.TestCase):
             "/domains",
             "/alerts",
             "/exports",
+            "/settings",
         )
 
         for path in paths:
@@ -68,6 +69,7 @@ class AppRouteTests(unittest.TestCase):
             "/api/domains?minutes=60&search=example",
             "/api/alerts?minutes=60&severity=HIGH&status=new",
             "/api/exports/info",
+            "/api/settings",
         )
 
         for path in paths:

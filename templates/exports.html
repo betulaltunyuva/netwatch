@@ -81,6 +81,14 @@
                 </p>
             </div>
 
+            <div class="card">
+                <h3>Database Size</h3>
+
+                <p id="export-database-size">
+                    0 B
+                </p>
+            </div>
+
         </div>
 
         <!-- Dışa aktarma seçenekleri -->
@@ -262,13 +270,15 @@
 
                 <p>
                     Delete packet, alert and inactive device records older than
-                    the selected retention period.
+                    the selected retention period and give the freed space
+                    back to the disk.
                 </p>
 
                 <ul>
                     <li>Prevents unlimited database growth</li>
                     <li>Keeps recent records available</li>
                     <li>Removes devices inactive for the whole period</li>
+                    <li>Shrinks the database file afterwards</li>
                     <li>Requires confirmation</li>
                 </ul>
 

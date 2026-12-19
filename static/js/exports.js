@@ -44,6 +44,12 @@ async function loadExportInformation() {
             data.pcap_packets
         );
 
+        document.getElementById(
+            "export-database-size"
+        ).textContent = formatBytes(
+            data.database_size
+        );
+
         updatePcapAvailability(
             data.pcap_packets
         );
@@ -195,7 +201,15 @@ document.getElementById(
             formatNumber(
                 data.deleted_devices
             ) +
-            " inactive devices deleted.";
+            " inactive devices deleted. Database size: " +
+            formatBytes(
+                data.database_size_before
+            ) +
+            " → " +
+            formatBytes(
+                data.database_size
+            ) +
+            ".";
 
         await loadExportInformation();
 
