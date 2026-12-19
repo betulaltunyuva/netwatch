@@ -1,10 +1,9 @@
 import importlib.util
-import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import database
+from tests.support import create_test_app
 
 DEPENDENCIES_AVAILABLE = all(
     importlib.util.find_spec(package) is not None
@@ -16,30 +15,8 @@ DEPENDENCIES_AVAILABLE = all(
 class AppRouteTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        # Testler gerçek data/netwatch.db dosyasına
-        # dokunmasın diye geçici bir klasör kullanılır.
-        cls.temporary_directory = tempfile.TemporaryDirectory()
-
-        cls.original_data_dir = database.DATA_DIR
-        cls.original_database_path = database.DATABASE_PATH
-
-        database.DATA_DIR = Path(cls.temporary_directory.name)
-
-        database.DATABASE_PATH = database.DATA_DIR / "test.db"
-
-        database.init_database()
-
-        from app import app
-
-        app.config["TESTING"] = True
-        cls.client = app.test_client()
-
-    @classmethod
-    def tearDownClass(cls):
-        database.DATA_DIR = cls.original_data_dir
-        database.DATABASE_PATH = cls.original_database_path
-
-        cls.temporary_directory.cleanup()
+        cls.app = create_test_app(cls)
+        cls.client = cls.app.test_client()
 
     def test_pages_are_available(self):
         paths = (

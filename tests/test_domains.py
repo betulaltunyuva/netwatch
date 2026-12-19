@@ -1,8 +1,6 @@
 import importlib.util
-import tempfile
 import unittest
 from datetime import datetime, timedelta
-from pathlib import Path
 
 import database
 from domain_extractor import (
@@ -18,6 +16,7 @@ from domain_manager import (
     get_top_domains_by_device,
     save_domain_visits,
 )
+from tests.support import use_temporary_database
 
 SCAPY_AVAILABLE = importlib.util.find_spec("scapy") is not None
 
@@ -221,21 +220,7 @@ class DomainExtractorPacketTests(unittest.TestCase):
 
 class DomainStorageTests(unittest.TestCase):
     def setUp(self):
-        self.temporary_directory = tempfile.TemporaryDirectory()
-
-        self.original_data_dir = database.DATA_DIR
-        self.original_database_path = database.DATABASE_PATH
-
-        database.DATA_DIR = Path(self.temporary_directory.name)
-        database.DATABASE_PATH = database.DATA_DIR / "test.db"
-
-        database.init_database()
-
-    def tearDown(self):
-        database.DATA_DIR = self.original_data_dir
-        database.DATABASE_PATH = self.original_database_path
-
-        self.temporary_directory.cleanup()
+        use_temporary_database(self)
 
     def create_visit(self, device_ip, domain, source, seen_at, hits=1):
         return {

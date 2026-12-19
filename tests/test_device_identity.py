@@ -1,11 +1,8 @@
 import importlib.util
-import tempfile
 import unittest
 from datetime import datetime
-from pathlib import Path
 from unittest.mock import patch
 
-import database
 from device_identity import (
     describe_vendor,
     extract_hostnames,
@@ -15,6 +12,7 @@ from device_identity import (
 )
 from device_manager import get_devices_data, register_device, save_device_hostnames
 from domain_manager import get_period_start, save_domain_visits
+from tests.support import use_temporary_database
 
 SCAPY_AVAILABLE = importlib.util.find_spec("scapy") is not None
 
@@ -115,21 +113,7 @@ class HostnamePacketTests(unittest.TestCase):
 
 class DeviceNameStorageTests(unittest.TestCase):
     def setUp(self):
-        self.temporary_directory = tempfile.TemporaryDirectory()
-
-        self.original_data_dir = database.DATA_DIR
-        self.original_database_path = database.DATABASE_PATH
-
-        database.DATA_DIR = Path(self.temporary_directory.name)
-        database.DATABASE_PATH = database.DATA_DIR / "test.db"
-
-        database.init_database()
-
-    def tearDown(self):
-        database.DATA_DIR = self.original_data_dir
-        database.DATABASE_PATH = self.original_database_path
-
-        self.temporary_directory.cleanup()
+        use_temporary_database(self)
 
     def test_devices_include_name_vendor_and_top_domains(self):
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")

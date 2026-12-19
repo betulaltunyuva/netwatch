@@ -1,12 +1,11 @@
 import importlib.util
 import sqlite3
-import tempfile
 import unittest
 from datetime import datetime, timedelta
-from pathlib import Path
 
 import database
 from alert_manager import acknowledge_alerts, get_alerts_data, get_new_alert_count
+from tests.support import create_test_app, use_temporary_database
 
 
 def time_text(minutes_ago):
@@ -26,13 +25,7 @@ def make_alert(alert_type, severity, source_ip, minutes_ago, message=None):
 
 class AlertManagerTests(unittest.TestCase):
     def setUp(self):
-        self.temporary_directory = tempfile.TemporaryDirectory()
-        self.original_data_dir = database.DATA_DIR
-        self.original_database_path = database.DATABASE_PATH
-
-        database.DATA_DIR = Path(self.temporary_directory.name)
-        database.DATABASE_PATH = database.DATA_DIR / "test.db"
-        database.init_database()
+        use_temporary_database(self)
 
         database.save_alerts(
             [
@@ -42,11 +35,6 @@ class AlertManagerTests(unittest.TestCase):
                 make_alert("PORT_SCAN", "HIGH", "192.168.1.35", 60 * 48),
             ]
         )
-
-    def tearDown(self):
-        database.DATA_DIR = self.original_data_dir
-        database.DATABASE_PATH = self.original_database_path
-        self.temporary_directory.cleanup()
 
     def test_summary_counts_alerts_in_selected_range(self):
         data = get_alerts_data(minutes=1440)
@@ -133,42 +121,32 @@ class AlertManagerTests(unittest.TestCase):
 
 class AlertMigrationTests(unittest.TestCase):
     def test_old_database_gets_acknowledged_column(self):
-        with tempfile.TemporaryDirectory() as directory:
-            original_data_dir = database.DATA_DIR
-            original_database_path = database.DATABASE_PATH
+        old_database = use_temporary_database(self, "old.db", initialize=False)
 
-            database.DATA_DIR = Path(directory)
-            database.DATABASE_PATH = database.DATA_DIR / "old.db"
+        connection = sqlite3.connect(old_database)
+        connection.execute(
+            """
+            CREATE TABLE alerts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                alert_type TEXT NOT NULL,
+                severity TEXT NOT NULL,
+                message TEXT NOT NULL,
+                source_ip TEXT,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            "INSERT INTO alerts (alert_type, severity, message, "
+            "source_ip, created_at) VALUES ('PORT_SCAN', 'HIGH', "
+            "'old alert', '192.168.1.5', datetime('now', 'localtime'))"
+        )
+        connection.commit()
+        connection.close()
 
-            try:
-                connection = sqlite3.connect(database.DATABASE_PATH)
-                connection.execute(
-                    """
-                    CREATE TABLE alerts (
-                        id INTEGER PRIMARY KEY AUTOINCREMENT,
-                        alert_type TEXT NOT NULL,
-                        severity TEXT NOT NULL,
-                        message TEXT NOT NULL,
-                        source_ip TEXT,
-                        created_at TEXT NOT NULL
-                    )
-                    """
-                )
-                connection.execute(
-                    "INSERT INTO alerts (alert_type, severity, message, "
-                    "source_ip, created_at) VALUES ('PORT_SCAN', 'HIGH', "
-                    "'old alert', '192.168.1.5', datetime('now', 'localtime'))"
-                )
-                connection.commit()
-                connection.close()
+        database.init_database()
 
-                database.init_database()
-
-                self.assertEqual(get_new_alert_count(), 1)
-
-            finally:
-                database.DATA_DIR = original_data_dir
-                database.DATABASE_PATH = original_database_path
+        self.assertEqual(get_new_alert_count(), 1)
 
 
 @unittest.skipUnless(
@@ -178,24 +156,8 @@ class AlertMigrationTests(unittest.TestCase):
 class AlertApiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.temporary_directory = tempfile.TemporaryDirectory()
-        cls.original_data_dir = database.DATA_DIR
-        cls.original_database_path = database.DATABASE_PATH
-
-        database.DATA_DIR = Path(cls.temporary_directory.name)
-        database.DATABASE_PATH = database.DATA_DIR / "test.db"
-        database.init_database()
-
-        from app import app
-
-        app.config["TESTING"] = True
-        cls.client = app.test_client()
-
-    @classmethod
-    def tearDownClass(cls):
-        database.DATA_DIR = cls.original_data_dir
-        database.DATABASE_PATH = cls.original_database_path
-        cls.temporary_directory.cleanup()
+        cls.app = create_test_app(cls)
+        cls.client = cls.app.test_client()
 
     def test_alerts_can_be_acknowledged_through_api(self):
         database.save_alerts([make_alert("PORT_SCAN", "HIGH", "192.168.1.35", 1)])

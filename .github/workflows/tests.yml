@@ -45,3 +45,14 @@ jobs:
 
       - name: Run tests
         run: python -m unittest discover -s tests -v
+
+      # Testler yalnızca geçici klasörleri kullanmalıdır.
+      # Gerçek veri veya günlük klasörü oluşmuşsa bir test
+      # uygulamanın kendi dosyalarına yazmıştır.
+      - name: Check that tests left no data or log files
+        run: |
+          if [ -e data ] || [ -e logs ]; then
+            echo "Tests created data/ or logs/ in the project folder."
+            ls -la data logs 2>/dev/null
+            exit 1
+          fi

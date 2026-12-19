@@ -1,36 +1,16 @@
-import tempfile
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
 import database
 import settings_manager
-from detector import ThreatDetector, threat_detector
+from detector import ThreatDetector
+from tests.support import create_test_app, use_temporary_database
 
 
-class TemporaryDatabaseMixin:
-    def use_temporary_database(self):
-        self.temporary_directory = tempfile.TemporaryDirectory()
-        self.original_data_dir = database.DATA_DIR
-        self.original_database_path = database.DATABASE_PATH
-
-        database.DATA_DIR = Path(self.temporary_directory.name)
-        database.DATABASE_PATH = database.DATA_DIR / "test.db"
-        database.init_database()
-
-    def restore_database(self):
-        database.DATA_DIR = self.original_data_dir
-        database.DATABASE_PATH = self.original_database_path
-        self.temporary_directory.cleanup()
-
-
-class SettingsManagerTests(TemporaryDatabaseMixin, unittest.TestCase):
+class SettingsManagerTests(unittest.TestCase):
     def setUp(self):
-        self.use_temporary_database()
+        use_temporary_database(self)
         self.detector = ThreatDetector()
-
-    def tearDown(self):
-        self.restore_database()
 
     def test_saved_values_are_applied_and_survive_restart(self):
         result = settings_manager.save_settings(
@@ -108,12 +88,9 @@ class SettingsManagerTests(TemporaryDatabaseMixin, unittest.TestCase):
             self.assertEqual(settings_manager.get_retention_days(), 30)
 
 
-class DatabaseCompactionTests(TemporaryDatabaseMixin, unittest.TestCase):
+class DatabaseCompactionTests(unittest.TestCase):
     def setUp(self):
-        self.use_temporary_database()
-
-    def tearDown(self):
-        self.restore_database()
+        use_temporary_database(self)
 
     def test_compacting_after_cleanup_shrinks_the_file(self):
         with database.get_connection() as connection:
@@ -136,24 +113,13 @@ class DatabaseCompactionTests(TemporaryDatabaseMixin, unittest.TestCase):
         self.assertEqual(database.get_database_size(), size_after)
 
 
-class SettingsApiTests(TemporaryDatabaseMixin, unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        # Uygulama yüklenirken veritabanını açtığı için geçici
-        # veritabanı içe aktarmadan önce hazırlanır.
-        cls.use_temporary_database(cls)
-
-        from app import app
-
-        app.config["TESTING"] = True
-        cls.client = app.test_client()
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.restore_database(cls)
-
-    def tearDown(self):
-        threat_detector.reset_settings()
+class SettingsApiTests(unittest.TestCase):
+    def setUp(self):
+        # Her test kendi uygulamasını ve dedektörünü kullanır;
+        # bir testte kaydedilen eşik diğerini etkilemez.
+        self.app = create_test_app(self)
+        self.client = self.app.test_client()
+        self.detector = self.app.extensions["netwatch"].detector
 
     def test_settings_page_and_api(self):
         page = self.client.get("/settings")
@@ -172,13 +138,13 @@ class SettingsApiTests(TemporaryDatabaseMixin, unittest.TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(threat_detector.SYN_FLOOD_PACKET_LIMIT, 250)
+        self.assertEqual(self.detector.SYN_FLOOD_PACKET_LIMIT, 250)
 
         reset_response = self.client.post("/api/settings/reset", json={})
 
         self.assertEqual(reset_response.status_code, 200)
         self.assertEqual(
-            threat_detector.SYN_FLOOD_PACKET_LIMIT,
+            self.detector.SYN_FLOOD_PACKET_LIMIT,
             ThreatDetector.SYN_FLOOD_PACKET_LIMIT,
         )
 

@@ -1,35 +1,17 @@
 import sqlite3
-import tempfile
 import unittest
 from datetime import datetime
-from pathlib import Path
 
 import database
 from device_manager import get_devices_data, register_device
 from export_manager import create_packet_csv
 from packet_search import search_packets
+from tests.support import use_temporary_database
 
 
 class DatabaseTests(unittest.TestCase):
     def setUp(self):
-        self.temporary_directory = tempfile.TemporaryDirectory()
-
-        self.original_data_dir = database.DATA_DIR
-
-        self.original_database_path = database.DATABASE_PATH
-
-        database.DATA_DIR = Path(self.temporary_directory.name)
-
-        database.DATABASE_PATH = database.DATA_DIR / "test.db"
-
-        database.init_database()
-
-    def tearDown(self):
-        database.DATA_DIR = self.original_data_dir
-
-        database.DATABASE_PATH = self.original_database_path
-
-        self.temporary_directory.cleanup()
+        use_temporary_database(self)
 
     def test_packet_search_export_and_device_tracking(self):
         database.save_packets(
@@ -124,7 +106,7 @@ class DatabaseTests(unittest.TestCase):
 
     def test_old_database_gets_packet_count_column(self):
         # packet_count sütunu olmayan eski şemayı oluşturur.
-        old_database = database.DATA_DIR / "old.db"
+        old_database = database.get_database_path().parent / "old.db"
 
         connection = sqlite3.connect(old_database)
 
@@ -151,7 +133,7 @@ class DatabaseTests(unittest.TestCase):
 
         connection.close()
 
-        database.DATABASE_PATH = old_database
+        database.configure_database(old_database)
         database.init_database()
 
         database.save_packets(

@@ -1,7 +1,6 @@
 import unittest
 from unittest.mock import patch
 
-from detector import ThreatDetector
 from sniffer import SCAPY_AVAILABLE, NetworkMonitor
 
 
@@ -131,9 +130,8 @@ class PacketProcessingTests(unittest.TestCase):
             / ICMPv6EchoRequest(),
         ]
 
-        with patch("sniffer.threat_detector", ThreatDetector()):
-            for packet in packets:
-                monitor.process_packet(packet)
+        for packet in packets:
+            monitor.process_packet(packet)
 
         summary = monitor.get_summary()
 
@@ -158,9 +156,8 @@ class PacketProcessingTests(unittest.TestCase):
             / ARP(op=2, psrc="192.168.1.1", hwsrc="bb:bb:bb:bb:bb:bb"),
         ]
 
-        with patch("sniffer.threat_detector", ThreatDetector()):
-            for packet in replies:
-                monitor.process_packet(packet)
+        for packet in replies:
+            monitor.process_packet(packet)
 
         self.assertEqual(
             [alert["alert_type"] for alert in monitor.pending_alerts], ["ARP_SPOOFING"]
@@ -201,10 +198,7 @@ class PacketProcessingTests(unittest.TestCase):
             ),
         ]
 
-        with (
-            patch("sniffer.threat_detector", ThreatDetector()),
-            patch("sniffer.save_devices", return_value=1),
-        ):
+        with patch("sniffer.save_devices", return_value=1):
             for packet in packets:
                 monitor.process_packet(Ether(bytes(packet)))
 
