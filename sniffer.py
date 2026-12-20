@@ -612,22 +612,31 @@ class NetworkMonitor:
 
     def handle_arp_packet(self, packet: Any) -> None:
         """
-        ARP yanıtlarını (is-at) ARP spoofing
-        kuralına göre kontrol eder.
+        ARP yanıtlarını (is-at) ARP spoofing, istekleri
+        (who-has) ağ taraması kuralına göre kontrol eder.
         """
 
         arp_layer = packet[ARP]
+        operation = int(arp_layer.op)
 
-        # 2 = is-at (yanıt). İstekler kontrol edilmez.
-        if int(arp_layer.op) != 2:
+        # 1 = who-has (istek), 2 = is-at (yanıt).
+        if operation not in (1, 2):
             return
 
         try:
-            alert = self.detector.analyze_arp_reply(
-                ip_value=str(arp_layer.psrc),
-                mac_address=str(arp_layer.hwsrc),
-                current_time=get_packet_time(packet),
-            )
+            if operation == 1:
+                alert = self.detector.analyze_arp_request(
+                    source_ip=str(arp_layer.psrc),
+                    target_ip=str(arp_layer.pdst),
+                    current_time=get_packet_time(packet),
+                )
+
+            else:
+                alert = self.detector.analyze_arp_reply(
+                    ip_value=str(arp_layer.psrc),
+                    mac_address=str(arp_layer.hwsrc),
+                    current_time=get_packet_time(packet),
+                )
 
             self.detector_error = None
 

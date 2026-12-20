@@ -166,6 +166,22 @@ class PacketProcessingTests(unittest.TestCase):
         # ARP paketleri IP trafiği olarak sayılmaz.
         self.assertEqual(monitor.get_summary()["total_packets"], 0)
 
+    def test_arp_requests_are_checked_for_network_sweeps(self):
+        from scapy.all import ARP, Ether
+
+        monitor = NetworkMonitor()
+
+        for host in range(1, 25):
+            monitor.process_packet(
+                Ether(src="de:ad:be:ef:00:66", dst="ff:ff:ff:ff:ff:ff")
+                / ARP(op=1, psrc="192.168.1.66", pdst=f"192.168.1.{host}")
+            )
+
+        self.assertEqual(
+            [alert["alert_type"] for alert in monitor.pending_alerts], ["NETWORK_SWEEP"]
+        )
+        self.assertIsNone(monitor.detector_error)
+
     def test_domains_and_hostnames_are_collected(self):
         from scapy.all import DNS, DNSQR, IP, TCP, UDP, Ether, Raw
         from scapy.layers.dhcp import BOOTP, DHCP

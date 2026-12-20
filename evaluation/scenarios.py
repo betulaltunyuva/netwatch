@@ -188,6 +188,14 @@ def arp_reply(ip_value: str, mac_address: str, offset: float) -> Packet:
     return stamp(packet, offset)
 
 
+def arp_request(src_mac: str, src_ip: str, target_ip: str, offset: float) -> Packet:
+    packet = Ether(src=src_mac, dst=BROADCAST_MAC) / ARP(
+        op=1, hwsrc=src_mac, psrc=src_ip, pdst=target_ip
+    )
+
+    return stamp(packet, offset)
+
+
 def scan_ports(rng: random.Random, count: int) -> list[int]:
     """nmap'in sırasına benzer: önce sık portlar, sonra karışık 1-1024."""
 
@@ -511,6 +519,131 @@ def build_speed_test(rng: random.Random) -> list[Packet]:
     return sorted(packets, key=lambda packet: packet.time)
 
 
+# --- Ağ taramaları -------------------------------------------------------
+
+# Taranan ağdaki açık cihazlar (MAC adresleriyle).
+LIVE_HOSTS = {ip: mac for ip, mac in KNOWN_MACS.items() if ip != ATTACKER_IP}
+
+
+def build_arp_ping_sweep(rng: random.Random) -> list[Packet]:
+    # nmap -sn 192.168.1.0/24 (yönetici olarak, yerel ağda):
+    # her adres için bir ARP isteği; açık cihazlar cevap verir.
+    packets = []
+
+    for index, host in enumerate(range(1, 255)):
+        target = f"192.168.1.{host}"
+
+        if target == ATTACKER_IP:
+            continue
+
+        offset = index * 0.004
+        packets.append(arp_request(ATTACKER_MAC, ATTACKER_IP, target, offset))
+
+        if target in LIVE_HOSTS:
+            packets.append(arp_reply(target, LIVE_HOSTS[target], offset + 0.002))
+
+    return packets
+
+
+def build_icmp_ping_sweep(rng: random.Random) -> list[Packet]:
+    # fping -g 10.20.0.0/24: başka bir yerel alt ağdaki 254 adrese
+    # 10 ms arayla ping; birkaç cihaz cevap verir.
+    packets = []
+    live = {1, 7, 12, 40, 41}
+
+    for host in range(1, 255):
+        target = f"10.20.0.{host}"
+        offset = host * 0.01
+        packets.append(icmp(ATTACKER_MAC, ATTACKER_IP, target, 8, offset))
+
+        if host in live:
+            packets.append(icmp(ROUTER_MAC, target, ATTACKER_IP, 0, offset + 0.003))
+
+    return packets
+
+
+def build_smb_worm(rng: random.Random) -> list[Packet]:
+    # Virüslü bir bilgisayar SMB (445) portunu ağdaki rastgele
+    # adreslerde dener (WannaCry benzeri): 10 saniyede 100 adres.
+    packets = []
+    targets = rng.sample(
+        [h for h in range(1, 255) if f"192.168.1.{h}" != VICTIM_IP], 100
+    )
+
+    for index, host in enumerate(targets):
+        target = f"192.168.1.{host}"
+        offset = index * 0.1
+        sport = 49152 + index
+        packets.append(tcp(VICTIM_MAC, VICTIM_IP, target, sport, 445, "S", offset))
+
+        if target == NAS_IP:
+            packets.append(
+                tcp(NAS_MAC, NAS_IP, VICTIM_IP, 445, sport, "SA", offset + 0.001)
+            )
+        elif target in LIVE_HOSTS:
+            packets.append(
+                tcp(
+                    LIVE_HOSTS[target],
+                    target,
+                    VICTIM_IP,
+                    445,
+                    sport,
+                    "RA",
+                    offset + 0.001,
+                )
+            )
+
+    return packets
+
+
+def build_slow_arp_sweep(rng: random.Random) -> list[Packet]:
+    # Yavaş tarama: 3 saniyede bir adres (ör. nmap -sn --scan-delay 3s).
+    packets = []
+
+    for index, host in enumerate(range(100, 160)):
+        target = f"192.168.1.{host}"
+        packets.append(arp_request(ATTACKER_MAC, ATTACKER_IP, target, index * 3))
+
+    return packets
+
+
+def build_router_arp_refresh(rng: random.Random) -> list[Packet]:
+    # 35 cihazlı kalabalık bir ev: modem her cihazın MAC adresini
+    # yaklaşık dakikada bir ARP ile yeniler; cihazlar cevap verir.
+    packets = []
+    devices = [f"192.168.1.{host}" for host in range(100, 135)]
+
+    for round_start in (0, 60, 120):
+        for index, device in enumerate(devices):
+            offset = round_start + rng.uniform(0, 60)
+            mac = f"02:00:00:00:01:{index:02x}"
+            packets.append(arp_request(ROUTER_MAC, ROUTER_IP, device, offset))
+            packets.append(arp_reply(device, mac, offset + 0.002))
+
+    return sorted(packets, key=lambda packet: packet.time)
+
+
+def build_smart_home_hub(rng: random.Random) -> list[Packet]:
+    # Akıllı ev merkezi (ör. Home Assistant) 15 cihazın durumunu
+    # 30 saniyede bir HTTP ile sorar.
+    packets = []
+    hub_ip = "192.168.1.40"
+    hub_mac = "02:42:c0:a8:01:28"
+    devices = [f"192.168.1.{host}" for host in range(150, 165)]
+
+    for poll in range(4):
+        for index, device in enumerate(devices):
+            offset = poll * 30 + index * 0.05
+            sport = 40000 + poll * 100 + index
+            device_mac = f"02:00:00:00:02:{index:02x}"
+            packets.append(tcp(hub_mac, hub_ip, device, sport, 80, "S", offset))
+            packets.append(
+                tcp(device_mac, device, hub_ip, 80, sport, "SA", offset + 0.002)
+            )
+
+    return sorted(packets, key=lambda packet: packet.time)
+
+
 SCENARIOS = [
     Scenario("nmap-syn-scan", "nmap SYN scan (-sS, default timing)", "attack",
              "1,000 TCP ports on one device in about 2 seconds",
@@ -539,6 +672,18 @@ SCENARIOS = [
     Scenario("dns-tunnel", "DNS tunnel / data exfiltration (iodine-like)", "attack",
              "50 DNS queries per second with long random names",
              "HIGH_DNS_TRAFFIC", TV_IP, build_dns_tunnel),
+    Scenario("arp-ping-sweep", "Host discovery on the local network (nmap -sn)", "attack",
+             "ARP requests for all 253 addresses of 192.168.1.0/24 in 1 second",
+             "NETWORK_SWEEP", ATTACKER_IP, build_arp_ping_sweep),
+    Scenario("icmp-ping-sweep", "Ping sweep of another subnet (fping -g)", "attack",
+             "Echo requests to 254 addresses of 10.20.0.0/24, one every 10 ms",
+             "NETWORK_SWEEP", ATTACKER_IP, build_icmp_ping_sweep),
+    Scenario("smb-worm", "Worm spreading over SMB (WannaCry-like)", "attack",
+             "TCP SYN to port 445 on 100 local addresses in 10 seconds",
+             "NETWORK_SWEEP", VICTIM_IP, build_smb_worm),
+    Scenario("slow-arp-sweep", "Very slow host discovery", "attack",
+             "One ARP request every 3 seconds for 3 minutes",
+             "NETWORK_SWEEP", ATTACKER_IP, build_slow_arp_sweep),
     Scenario("web-browsing", "Opening 12 websites", "benign",
              "DNS lookups and 48 HTTPS / HTTP connections in 10 seconds",
              None, None, build_web_browsing),
@@ -566,4 +711,10 @@ SCENARIOS = [
     Scenario("speed-test", "Internet speed test", "benign",
              "32 parallel connections and heavy download in 2 seconds",
              None, None, build_speed_test),
+    Scenario("router-arp-refresh", "Router refreshing 35 devices with ARP", "benign",
+             "Each device asked about once a minute for 3 minutes",
+             None, None, build_router_arp_refresh),
+    Scenario("smart-home-hub", "Smart home hub polling 15 devices", "benign",
+             "HTTP connection to each device every 30 seconds",
+             None, None, build_smart_home_hub),
 ]  # fmt: skip

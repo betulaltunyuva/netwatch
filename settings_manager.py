@@ -23,6 +23,8 @@ DETECTOR_SETTINGS = {
     "ICMP_FLOOD_PACKET_LIMIT": (2, 1000000, "packets", "ICMP packets for a flood"),
     "DNS_TRAFFIC_WINDOW": (1, 3600, "seconds", "DNS traffic time window"),
     "DNS_PACKET_LIMIT": (2, 1000000, "packets", "DNS packets for high DNS traffic"),
+    "SWEEP_WINDOW": (1, 3600, "seconds", "Network sweep time window"),
+    "SWEEP_HOST_LIMIT": (2, 65535, "devices", "Different local devices for a sweep"),
     "ARP_SPOOF_WINDOW": (10, 86400, "seconds", "ARP spoofing time window"),
     "ALERT_COOLDOWN": (1, 3600, "seconds", "Minimum time between repeated alerts"),
 }

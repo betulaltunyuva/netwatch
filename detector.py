@@ -1,3 +1,4 @@
+import ipaddress
 import os
 from collections import defaultdict, deque
 from collections.abc import Callable
@@ -47,6 +48,14 @@ class ThreatDetector:
     UDP_SCAN_PORT_LIMIT = 10
     UDP_SCAN_MAX_PORT = 1023
 
+    # Ağ taraması (network sweep): bir kaynağın kısa sürede
+    # yokladığı farklı yerel cihaz sayısı. Yoklama: ARP isteği,
+    # ping isteği, TCP SYN veya servis portuna (1-1023) UDP.
+    # Cevaplar ve internet adresleri sayılmaz; böylece birçok
+    # siteye bağlanan bir tarayıcı tarama gibi görünmez.
+    SWEEP_WINDOW = 15
+    SWEEP_HOST_LIMIT = 20
+
     # Aynı uyarının tekrar oluşturulması için
     # geçmesi gereken süre.
     ALERT_COOLDOWN = 30
@@ -73,6 +82,8 @@ class ThreatDetector:
         "DNS_PACKET_LIMIT",
         "UDP_SCAN_WINDOW",
         "UDP_SCAN_PORT_LIMIT",
+        "SWEEP_WINDOW",
+        "SWEEP_HOST_LIMIT",
         "ALERT_COOLDOWN",
         "ARP_SPOOF_WINDOW",
     )
@@ -100,9 +111,12 @@ class ThreatDetector:
             tuple[str | None, int | None], deque[tuple[float, str]]
         ] = defaultdict(deque)
 
-        # Kaynak IP adreslerinin gönderdiği
-        # ICMP paketlerinin zamanlarını tutar.
-        self.icmp_packets: defaultdict[str, deque[float]] = defaultdict(deque)
+        # (kaynak IP, hedef IP) için ICMP isteklerinin zamanları.
+        # Hedef ayrı tutulur; birçok cihazı birer kez pingleyen
+        # tarama flood sayılmaz (ağ taraması kuralı onu bulur).
+        self.icmp_packets: defaultdict[tuple[str, str | None], deque[float]] = (
+            defaultdict(deque)
+        )
 
         # Kaynak IP adreslerinin gönderdiği
         # DNS paketlerinin zamanlarını tutar.
@@ -115,6 +129,11 @@ class ThreatDetector:
 
         # En son oluşturulan uyarıların zamanlarını tutar.
         self.last_alert_times: dict[tuple[str, str | None], float] = {}
+
+        # Kaynak IP -> (zaman, yoklanan yerel cihaz, yoklama türü).
+        self.sweep_probes: defaultdict[str, deque[tuple[float, str, str]]] = (
+            defaultdict(deque)
+        )
 
         # Güvenilir cihazlar: trafik miktarına veya taramaya
         # dayalı kurallar bu adresler için uyarı üretmez.
@@ -197,6 +216,7 @@ class ThreatDetector:
             (self.icmp_packets, self.ICMP_FLOOD_WINDOW, lambda event: event),
             (self.dns_packets, self.DNS_TRAFFIC_WINDOW, lambda event: event),
             (self.udp_attempts, self.UDP_SCAN_WINDOW, lambda event: event[0]),
+            (self.sweep_probes, self.SWEEP_WINDOW, lambda event: event[0]),
         )
 
         for events_by_ip, window, get_time in tracked_events:
@@ -439,11 +459,15 @@ class ThreatDetector:
         )
 
     def detect_icmp_flood(
-        self, source_ip: str, current_time: float, icmp_response: bool = False
+        self,
+        source_ip: str,
+        current_time: float,
+        icmp_response: bool = False,
+        destination_ip: str | None = None,
     ) -> Alert | None:
         """
-        Bir IP adresinden kısa sürede çok fazla
-        ICMP paketi gelip gelmediğini kontrol eder.
+        Bir IP adresinden aynı cihaza kısa sürede çok fazla
+        ICMP paketi gönderilip gönderilmediğini kontrol eder.
 
         Ping cevapları ve hata mesajları sayılmaz; aksi
         halde saldırıya cevap veren cihaz da saldırgan
@@ -453,7 +477,7 @@ class ThreatDetector:
         if icmp_response:
             return None
 
-        icmp_events = self.icmp_packets[source_ip]
+        icmp_events = self.icmp_packets[(source_ip, destination_ip)]
 
         icmp_events.append(current_time)
 
@@ -468,7 +492,7 @@ class ThreatDetector:
                         "Possible ICMP Flood detected from "
                         f"{source_ip}. "
                         f"{len(icmp_events)} ICMP packets "
-                        f"were observed within "
+                        f"{describe_target(destination_ip)}were observed within "
                         f"{self.ICMP_FLOOD_WINDOW} seconds."
                     ),
                     source_ip=source_ip,
@@ -555,6 +579,83 @@ class ThreatDetector:
             ),
             source_ip=source_ip,
         )
+
+    def detect_network_sweep(
+        self,
+        source_ip: str,
+        destination_ip: str | None,
+        probe_type: str,
+        current_time: float,
+    ) -> Alert | None:
+        """
+        Bir kaynağın kısa sürede çok sayıda farklı yerel cihazı
+        yoklayıp yoklamadığını kontrol eder (ör. nmap -sn, fping
+        veya bir solucanın SMB portunu bütün ağda denemesi).
+
+        Port taraması tek cihazın çok portuna, ağ taraması ise
+        çok cihazın az sayıda portuna bakar.
+        """
+
+        if destination_ip is None or destination_ip == source_ip:
+            return None
+
+        if not is_local_unicast(destination_ip):
+            return None
+
+        probes = self.sweep_probes[source_ip]
+
+        probes.append((current_time, destination_ip, probe_type))
+
+        minimum_time = current_time - self.SWEEP_WINDOW
+
+        while probes and probes[0][0] < minimum_time:
+            probes.popleft()
+
+        hosts = {host for _, host, _ in probes}
+
+        if len(hosts) < self.SWEEP_HOST_LIMIT:
+            return None
+
+        if not self.can_create_alert("NETWORK_SWEEP", source_ip, current_time):
+            return None
+
+        probe_types = ", ".join(sorted({kind for _, _, kind in probes}))
+
+        return self.create_alert(
+            alert_type="NETWORK_SWEEP",
+            severity="HIGH",
+            message=(
+                f"Possible network sweep detected from {source_ip}. "
+                f"{len(hosts)} different local devices were probed "
+                f"({probe_types}) within {self.SWEEP_WINDOW} seconds."
+            ),
+            source_ip=source_ip,
+        )
+
+    def analyze_arp_request(
+        self, source_ip: str, target_ip: str, current_time: float | None = None
+    ) -> Alert | None:
+        """
+        ARP isteğini (who-has) ağ taraması kuralına verir.
+
+        Yerel ağda nmap -sn ve benzeri araçlar her adres için
+        bir ARP isteği gönderir. Adres çakışması kontrolü
+        (kaynak 0.0.0.0) ve kendini duyurma (kaynak = hedef)
+        sayılmaz.
+        """
+
+        if current_time is None:
+            current_time = time()
+
+        if (
+            not source_ip
+            or not target_ip
+            or source_ip in ("0.0.0.0", target_ip)
+            or source_ip in self.trusted_ips
+        ):
+            return None
+
+        return self.detect_network_sweep(source_ip, target_ip, "ARP", current_time)
 
     def analyze_arp_reply(
         self, ip_value: str, mac_address: str, current_time: float | None = None
@@ -645,6 +746,14 @@ class ThreatDetector:
             if port_scan_alert is not None:
                 detected_alerts.append(port_scan_alert)
 
+            if "S" in tcp_flags and "A" not in tcp_flags:
+                sweep_alert = self.detect_network_sweep(
+                    source_ip, destination_ip, "TCP SYN", current_time
+                )
+
+                if sweep_alert is not None:
+                    detected_alerts.append(sweep_alert)
+
             for detect in (self.detect_syn_flood, self.detect_spoofed_syn_flood):
                 syn_flood_alert = detect(
                     source_ip=source_ip,
@@ -662,10 +771,19 @@ class ThreatDetector:
                 source_ip=source_ip,
                 current_time=current_time,
                 icmp_response=icmp_response,
+                destination_ip=destination_ip,
             )
 
             if icmp_flood_alert is not None:
                 detected_alerts.append(icmp_flood_alert)
+
+            if not icmp_response:
+                sweep_alert = self.detect_network_sweep(
+                    source_ip, destination_ip, "ICMP", current_time
+                )
+
+                if sweep_alert is not None:
+                    detected_alerts.append(sweep_alert)
 
         elif protocol == "UDP":
             dns_alert = self.detect_dns_traffic(
@@ -687,6 +805,14 @@ class ThreatDetector:
             if udp_scan_alert is not None:
                 detected_alerts.append(udp_scan_alert)
 
+            if destination_port is not None and 1 <= destination_port <= 1023:
+                sweep_alert = self.detect_network_sweep(
+                    source_ip, destination_ip, "UDP", current_time
+                )
+
+                if sweep_alert is not None:
+                    detected_alerts.append(sweep_alert)
+
         return detected_alerts
 
 
@@ -702,3 +828,40 @@ def describe_target(
         return f"on {destination_ip} "
 
     return f"on {destination_ip}:{destination_port} "
+
+
+# Ev ve ofis ağlarında kullanılan yerel adres aralıkları (RFC 1918,
+# bağlantı-yerel ve IPv6 benzersiz yerel adresler). ipaddress'in
+# is_private özelliği belgelerdeki örnek internet adreslerini de
+# kapsadığı için aralıklar burada açıkça yazılır.
+LOCAL_NETWORKS = tuple(
+    ipaddress.ip_network(network)
+    for network in (
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "169.254.0.0/16",
+        "fc00::/7",
+        "fe80::/10",
+    )
+)
+
+
+def is_local_unicast(ip_value: str) -> bool:
+    """
+    Adres yerel ağdaki tek bir cihaz mı?
+
+    Yerel aralıklardaki adresler sayılır; yayın (x.x.x.255),
+    çok noktaya yayın ve internet adresleri sayılmaz.
+    """
+
+    try:
+        address = ipaddress.ip_address(ip_value)
+
+    except ValueError:
+        return False
+
+    if address.version == 4 and str(address).endswith((".255", ".0")):
+        return False
+
+    return any(address in network for network in LOCAL_NETWORKS)

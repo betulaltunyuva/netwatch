@@ -11,6 +11,8 @@ from tests.support import make_temporary_directory
 KNOWN_MISSES = {
     # 15 saniyede bir port: 10 saniyelik pencereye sığmaz.
     "nmap-sneaky-scan",
+    # 3 saniyede bir cihaz: 15 saniyede ancak 5 cihaz eder.
+    "slow-arp-sweep",
     # Varsayılan eşiği aşan gerçek DNS yükü; güvenilir
     # cihaz olarak işaretlenince alarm vermez.
     "pihole-peak",

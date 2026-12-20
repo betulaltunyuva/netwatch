@@ -88,7 +88,7 @@ class ThreatDetectorTests(unittest.TestCase):
             "10.0.0.21", "TCP", destination_port=22, tcp_flags="S"
         )
 
-        self.assertIn("10.0.0.20", self.detector.icmp_packets)
+        self.assertIn(("10.0.0.20", None), self.detector.icmp_packets)
 
         # Bütün zaman pencerelerinin dolduğu
         # bir anı taklit eder.
@@ -233,6 +233,139 @@ class ThreatDetectorTests(unittest.TestCase):
 
         self.assertEqual(self.alert_types(replies), [])
         self.assertEqual(self.alert_types(requests), ["ICMP_FLOOD"])
+
+    def sweep(self, protocol, count, **options):
+        """Aynı kaynaktan count farklı yerel cihaza birer paket."""
+
+        return [
+            (
+                "192.168.1.66",
+                protocol,
+                {"destination_ip": f"192.168.1.{100 + n}", **options},
+            )
+            for n in range(count)
+        ]
+
+    def test_network_sweep_with_each_probe_type(self):
+        probes = {
+            "TCP SYN": ("TCP", {"destination_port": 445, "tcp_flags": "S"}),
+            "ICMP": ("ICMP", {}),
+            "UDP": ("UDP", {"destination_port": 137}),
+        }
+
+        for name, (protocol, options) in probes.items():
+            with self.subTest(probe=name):
+                detector = ThreatDetector()
+                types = self.alert_types(self.sweep(protocol, 20, **options), detector)
+
+                self.assertEqual(types, ["NETWORK_SWEEP"])
+
+    def test_network_sweep_message_names_devices_and_probe_types(self):
+        alerts = []
+
+        for n in range(20):
+            alerts.extend(
+                self.detector.analyze_packet(
+                    "192.168.1.66",
+                    "ICMP",
+                    destination_ip=f"192.168.1.{100 + n}",
+                    current_time=1000 + n * 0.1,
+                )
+            )
+
+        self.assertIn("20 different local devices", alerts[0]["message"])
+        self.assertIn("(ICMP)", alerts[0]["message"])
+        self.assertEqual(alerts[0]["source_ip"], "192.168.1.66")
+
+    def test_arp_requests_count_for_a_sweep(self):
+        alerts = [
+            self.detector.analyze_arp_request(
+                "192.168.1.66", f"192.168.1.{n}", 1000 + n * 0.01
+            )
+            for n in range(1, 21)
+        ]
+
+        self.assertEqual(
+            [alert["alert_type"] for alert in alerts if alert], ["NETWORK_SWEEP"]
+        )
+
+    def test_arp_probes_and_announcements_are_not_a_sweep(self):
+        for n in range(1, 40):
+            # Adres çakışması kontrolü (RFC 5227) ve kendini duyurma.
+            self.assertIsNone(
+                self.detector.analyze_arp_request("0.0.0.0", f"192.168.1.{n}", 1000 + n)
+            )
+            self.assertIsNone(
+                self.detector.analyze_arp_request(
+                    f"192.168.1.{n}", f"192.168.1.{n}", 1000 + n
+                )
+            )
+
+    def test_fewer_devices_or_a_longer_time_is_not_a_sweep(self):
+        self.assertEqual(self.alert_types(self.sweep("ICMP", 19)), [])
+
+        slow = ThreatDetector()
+        alerts = []
+
+        for n in range(40):
+            alerts.extend(
+                slow.analyze_packet(
+                    "192.168.1.66",
+                    "ICMP",
+                    destination_ip=f"192.168.1.{100 + n}",
+                    current_time=1000 + n,
+                )
+            )
+
+        self.assertEqual(alerts, [])
+
+    def test_internet_and_broadcast_addresses_are_not_a_sweep(self):
+        browsing = [
+            (
+                "192.168.1.21",
+                "TCP",
+                {
+                    "destination_ip": f"203.0.113.{n}",
+                    "destination_port": 443,
+                    "tcp_flags": "S",
+                },
+            )
+            for n in range(1, 60)
+        ]
+        broadcast = [
+            (
+                "192.168.1.21",
+                "UDP",
+                {"destination_ip": address, "destination_port": 137},
+            )
+            for address in ["192.168.1.255", "224.0.0.251", "255.255.255.255"] * 20
+        ]
+
+        self.assertEqual(self.alert_types(browsing), [])
+        self.assertEqual(self.alert_types(broadcast), [])
+
+    def test_replies_are_not_probes(self):
+        replies = self.sweep("TCP", 30, destination_port=445, tcp_flags="SA")
+        replies += self.sweep("ICMP", 30, icmp_response=True)
+        replies += self.sweep("UDP", 30, destination_port=50000)
+
+        self.assertEqual(self.alert_types(replies), [])
+
+    def test_trusted_devices_are_not_reported_for_sweeps(self):
+        self.detector.trusted_ips = {"192.168.1.66"}
+
+        self.assertEqual(self.alert_types(self.sweep("ICMP", 40)), [])
+
+        for n in range(1, 40):
+            self.assertIsNone(
+                self.detector.analyze_arp_request(
+                    "192.168.1.66", f"192.168.1.{n}", 1000
+                )
+            )
+
+    def test_ping_sweep_is_not_an_icmp_flood(self):
+        # 60 farklı cihaza birer ping: flood değil, tarama.
+        self.assertEqual(self.alert_types(self.sweep("ICMP", 60)), ["NETWORK_SWEEP"])
 
     def test_trusted_devices_raise_no_traffic_alerts(self):
         self.detector.trusted_ips = {"10.0.0.53"}
