@@ -3,8 +3,8 @@ from collections.abc import Iterable
 from datetime import datetime
 from io import BytesIO, StringIO
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
-from uuid import uuid4
 
 from database import get_connection
 from packet_search import build_packet_filters
@@ -239,24 +239,15 @@ def create_pcap_export(packets: list[Any]) -> dict[str, Any] | None:
     except ImportError:
         return None
 
-    # Geçici PCAP dosyasının oluşturulacağı konum.
-    temporary_directory = Path(__file__).resolve().parent / "exports"
+    # Scapy paketleri bir dosyaya yazar. Dosya sistemin geçici
+    # klasöründe oluşturulur ve okunduktan sonra silinir; proje
+    # klasöründe dosya bırakılmaz.
+    with TemporaryDirectory(prefix="netwatch-") as temporary_directory:
+        temporary_file = Path(temporary_directory) / "capture.pcap"
 
-    temporary_directory.mkdir(exist_ok=True)
-
-    temporary_file = temporary_directory / f"temporary_{uuid4().hex}.pcap"
-
-    try:
-        # Scapy paketlerini geçici PCAP dosyasına yazar.
         wrpcap(str(temporary_file), packets)
 
-        # Oluşan dosyanın bütün baytlarını okur.
         pcap_bytes = temporary_file.read_bytes()
-
-    finally:
-        # Geçici dosyayı işlem bittikten sonra siler.
-        if temporary_file.exists():
-            temporary_file.unlink()
 
     file_buffer = BytesIO(pcap_bytes)
 
