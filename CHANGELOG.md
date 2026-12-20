@@ -6,6 +6,25 @@ All notable changes to NetWatch are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Type hints on every function, checked with mypy in CI
+  (`disallow_untyped_defs`). `capture_process.Monitor` describes what the web
+  application expects from packet capture; both monitors are checked
+  against it.
+- Test coverage is measured in CI, including the capture child process, and
+  the build fails below 85 % (about 90 % now).
+- Tests for packet search filters and the PCAP export.
+- `docs/` folder with the detailed documentation; the README is shorter and
+  links to it.
+
+### Changed
+
+- The PCAP export writes its temporary file to the system's temporary folder
+  instead of creating an `exports/` folder in the project.
+- Scapy classes are imported from their own modules so that mypy can check
+  them.
+
 ## [1.2.0] - 2026-12-20
 
 ### Added
