@@ -20,7 +20,7 @@
 [![Version](https://img.shields.io/github/v/tag/betulaltunyuva/Netwatch?style=for-the-badge&label=Version&color=38BDF8)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge)](LICENSE)
 
-**[✨ Features](#-features)** · **[📸 Screenshots](#-screenshots)** · **[⚡ Quick Start](#-quick-start)** · **[🚨 Detection](#-detection-rules)** · **[🔐 Security](#-security-and-privacy)** · **[📚 Docs](docs/README.md)**
+**[✨ Features](#-features)** · **[📸 Screenshots](#-screenshots)** · **[🧠 How It Works](#%EF%B8%8F-how-it-works)** · **[🏗️ Architecture](#%EF%B8%8F-architecture)** · **[🚨 Detection](#-detection-rules)** · **[🚀 Install](#-installation)** · **[🔐 Security](#-security-and-privacy)** · **[📚 Docs](docs/README.md)**
 
 <br>
 
@@ -206,7 +206,49 @@ sequenceDiagram
 - **The web process** serves the pages, the JSON API, and `/api/health`, and sends live updates to the dashboard every second with Flask-SocketIO.
 - **Old records** are deleted automatically every hour; the database is upgraded with versioned migrations and backed up before each upgrade.
 
-More: [Architecture](docs/architecture.md) · [Data, Upgrades and Exports](docs/data.md)
+---
+
+## 🏗️ Architecture
+
+```mermaid
+flowchart LR
+    subgraph Capture["📡 Capture process"]
+        NIC([Network interface]) --> SC["Scapy<br/>AsyncSniffer"]
+        SC --> NM["NetworkMonitor<br/>live statistics"]
+        NM --> TD["ThreatDetector<br/>rule-based alerts"]
+        NM --> NI["DomainExtractor · device_identity<br/>domains and device names"]
+    end
+
+    subgraph Web["🌐 Web process"]
+        FL["Flask<br/>pages · JSON API · /api/health"]
+        IO["Flask-SocketIO<br/>live updates"]
+        ST["Settings page"]
+    end
+
+    DB[("🗄️ SQLite<br/>versioned schema")]
+    BR(["🖥️ Browser dashboard"])
+
+    NM -- "batch write every second" --> DB
+    TD --> DB
+    NI --> DB
+    FL -- "pipe: summary, health, PCAP" --> NM
+    ST -. "thresholds, trusted devices" .-> TD
+    DB --> FL
+    FL --> BR
+    IO --> BR
+```
+
+### Data model
+
+| Table | Purpose |
+|---|---|
+| `packets` | Capture time, source and destination IP and port, protocol, and length of every packet |
+| `alerts` | Alert type, severity, message, source IP, time, and whether it has been marked as seen |
+| `devices` | Local devices with IP and MAC address, first and last seen, packet count, and name with its source (DHCP or mDNS) |
+| `domain_visits` | One row per device, domain, and hour with the source (DNS, TLS, HTTP) and the number of hits |
+| `settings` | Detection thresholds, trusted devices, and retention period saved on the Settings page |
+
+Packet, alert, and domain tables are indexed by time and address. The schema version is stored in the file (`PRAGMA user_version`), and the database is backed up before every upgrade. More: [Architecture](docs/architecture.md) · [Data, Upgrades and Exports](docs/data.md)
 
 ---
 
@@ -252,6 +294,45 @@ python -m evaluation.evaluate --replay my.pcap    # run your own capture through
 - On a normal network a computer sees only its own traffic and broadcasts: names and manufacturers work for all devices, but domains are shown for the computer running NetWatch unless it runs on a router, gateway, or mirrored switch port.
 
 More: [Domain Visibility and Device Identification](docs/domains-and-devices.md)
+
+---
+
+## 🛠️ Tech Stack
+
+| Layer | Technology |
+|---|---|
+| Packet capture | Scapy (AsyncSniffer), Npcap on Windows |
+| Backend | Python 3.10+, Flask, Flask-SocketIO, multiprocessing |
+| Storage | SQLite with WAL mode and versioned migrations |
+| Frontend | HTML, CSS, JavaScript, Chart.js, Socket.IO client (bundled, no CDN) |
+| Quality | unittest, coverage, mypy, Ruff |
+| CI and security | GitHub Actions, pip-audit, Dependabot |
+
+---
+
+## 📁 Project Structure
+
+```text
+Netwatch/
+├── app.py                  # create_app(), routes, health check, security headers
+├── capture_process.py      # Runs packet capture in its own process
+├── sniffer.py              # Packet capture and live statistics (NetworkMonitor)
+├── detector.py             # Rule-based threat detection (ThreatDetector)
+├── domain_extractor.py     # Domains from DNS, TLS SNI, and HTTP
+├── device_identity.py      # Device names, manufacturers, private MACs
+├── database.py             # SQLite connection, history, cleanup
+├── migrations.py           # Versioned schema upgrades with backups
+├── *_manager.py            # Alerts, devices, domains, exports, settings
+├── packet_search.py        # Packet search filters
+├── config.py               # Settings from NETWATCH_* variables, version
+├── evaluation/             # Labeled scenarios, PCAP replay, accuracy results
+├── templates/  static/     # Pages, styles, scripts, bundled Chart.js and Socket.IO
+├── tests/                  # 130 tests and old database schemas
+├── docs/                   # Detailed documentation
+└── pyproject.toml          # Version, dependencies, Ruff, mypy, coverage
+```
+
+The full file tree is in [docs/architecture.md](docs/architecture.md#project-structure).
 
 ---
 
