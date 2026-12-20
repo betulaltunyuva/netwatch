@@ -211,31 +211,32 @@ sequenceDiagram
 ## 🏗️ Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
+    NIC(["📶 Network interface"])
+
     subgraph Capture["📡 Capture process"]
-        NIC([Network interface]) --> SC["Scapy<br/>AsyncSniffer"]
-        SC --> NM["NetworkMonitor<br/>live statistics"]
+        direction LR
+        SC["Scapy<br/>AsyncSniffer"] --> NM["NetworkMonitor<br/>live statistics"]
         NM --> TD["ThreatDetector<br/>rule-based alerts"]
-        NM --> NI["DomainExtractor · device_identity<br/>domains and device names"]
+        NM --> NI["Domains and<br/>device names"]
     end
 
+    DB[("🗄️ SQLite<br/>versioned schema")]
+
     subgraph Web["🌐 Web process"]
+        direction LR
         FL["Flask<br/>pages · JSON API · /api/health"]
         IO["Flask-SocketIO<br/>live updates"]
         ST["Settings page"]
     end
 
-    DB[("🗄️ SQLite<br/>versioned schema")]
     BR(["🖥️ Browser dashboard"])
 
-    NM -- "batch write every second" --> DB
-    TD --> DB
-    NI --> DB
-    FL -- "pipe: summary, health, PCAP" --> NM
-    ST -. "thresholds, trusted devices" .-> TD
-    DB --> FL
-    FL --> BR
-    IO --> BR
+    NIC --> Capture
+    Capture -- "batch write every second" --> DB
+    Web -. "pipe: live summary, health, PCAP, new settings" .-> Capture
+    DB --> Web
+    Web --> BR
 ```
 
 ### Data model
