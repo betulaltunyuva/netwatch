@@ -17,7 +17,7 @@ from flask import (
 from flask_socketio import SocketIO
 
 from alert_manager import acknowledge_alerts, get_alerts_data, get_new_alert_count
-from config import NetWatchConfig
+from config import NetWatchConfig, __version__
 from database import (
     cleanup_old_records,
     compact_database,
@@ -616,7 +616,9 @@ def run(app: Flask) -> None:
 
     services.socketio.start_background_task(send_network_updates, app)
 
-    print(f"NetWatch is running at http://{config.host}:{config.port}")
+    logger.info("NetWatch %s started on %s:%s", __version__, config.host, config.port)
+
+    print(f"NetWatch {__version__} is running at http://{config.host}:{config.port}")
 
     services.socketio.run(
         app,

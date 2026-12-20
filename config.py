@@ -3,6 +3,10 @@ import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
 
+# NetWatch sürümü. pyproject.toml ve CHANGELOG.md ile aynı
+# olmalıdır; tests/test_release.py bunu kontrol eder.
+__version__ = "1.0.0"
+
 BASE_DIR = Path(__file__).resolve().parent
 
 DEFAULT_HOST = "127.0.0.1"

@@ -1,0 +1,43 @@
+# Proje bilgileri ve araç ayarları.
+#
+# NetWatch kendi klasöründen çalışır (python app.py); bu dosya
+# bir pip paketi tanımlamaz. Sürüm, bağımlılıklar ve geliştirme
+# araçlarının ayarları burada tek yerde tutulur.
+#
+# Kurulum için sabit sürümler requirements.txt, geliştirme
+# araçları (Ruff, pip-audit) requirements-dev.txt dosyasındadır.
+
+[project]
+name = "netwatch"
+version = "1.0.0"
+description = "Real-time local network monitoring and rule-based threat detection dashboard"
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "Betül Altunyuva" }]
+requires-python = ">=3.10"
+dependencies = [
+    "Flask>=3.1,<4",
+    "Flask-SocketIO>=5.6,<6",
+    "scapy>=2.7,<3",
+]
+
+[project.urls]
+Repository = "https://github.com/betulaltunyuva/Netwatch"
+Changelog = "https://github.com/betulaltunyuva/Netwatch/blob/main/CHANGELOG.md"
+
+
+# Kod biçimi ve hata denetimi.
+# Kullanım: ruff format .  ve  ruff check .
+[tool.ruff]
+line-length = 88
+target-version = "py310"
+extend-exclude = ["venv", "data", "logs"]
+
+[tool.ruff.lint]
+# E/W: PEP 8, F: Pyflakes (kullanılmayan import vb.),
+# I: import sıralaması, B: sık yapılan hatalar, UP: eski sözdizimi
+select = ["E", "W", "F", "I", "B", "UP"]
+
+# Uzun satırları formatlayıcı yönetir; sabit metinler ve SQL
+# sorguları bölünmediği için bu kural kapatılır.
+ignore = ["E501"]

@@ -1,0 +1,79 @@
+# Changelog
+
+All notable changes to NetWatch are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-20
+
+First versioned release. It collects the work below into one release and adds
+the release tooling.
+
+### Added
+
+- **Detection evaluation** (`evaluation/`): 18 labeled attack and
+  normal-traffic scenarios replayed through the live packet pipeline, with a
+  generated [results report](evaluation/RESULTS.md), PCAP export of the
+  scenarios, and `--replay` to run any capture through the rules.
+- **Trusted devices** on the Settings page: traffic volume and scan rules do
+  not alert on listed IPs; ARP spoofing is still checked for them.
+- Detection of SYN floods whose packets come from many (spoofed) addresses.
+- **Settings page** for detection thresholds and the retention period, applied
+  without a restart.
+- **UDP port scan** detection.
+- **Alerts page** with filters and seen status; the menu shows unseen alerts.
+- **Domain visibility** from DNS, TLS SNI and HTTP Host headers, and **device
+  identification** from DHCP, mDNS and the MAC manufacturer.
+- Database compaction (`VACUUM`) after cleanup and the database size on the
+  Data Export page.
+- `pyproject.toml` with the version, dependencies and tool settings,
+  this changelog, Dependabot updates for Python packages and GitHub Actions,
+  and a `pip-audit` check for known vulnerabilities in CI and every week.
+- `NETWATCH_LOG_DIR` to choose the log folder.
+- The version is printed and logged when NetWatch starts.
+
+### Changed
+
+- The app is built by `create_app(config)`. Importing a module no longer opens
+  the database, creates the log file, or starts a global monitor.
+- All `NETWATCH_*` variables are read in one place (`config.py`).
+- Port scans are counted per target device and SYN floods per target service,
+  so a torrent client is not a scan and a scan is not also a flood.
+- ICMP replies and error messages are not counted as a flood, so the victim of
+  a ping flood is not reported as an attacker.
+- Detection uses each packet's capture time instead of its processing time.
+- Page scripts moved to static files; the Content-Security-Policy no longer
+  allows inline scripts or styles.
+- Code is formatted and linted with Ruff in CI. Its settings moved from
+  `ruff.toml` to `pyproject.toml`.
+
+### Fixed
+
+- A test wrote to the real database; tests now always use temporary folders,
+  and CI fails if `data/` or `logs/` appear after the tests.
+
+### Security
+
+- Text in CSV exports that starts with `=`, `+`, `-` or `@` is escaped.
+- Pending records are capped when the database cannot be written.
+- SQLite connections are closed at the end of each block.
+
+## Before 1.0.0
+
+Development before versioning, by date:
+
+- **2026-10-31** — MIT license.
+- **2026-10-14** — IPv6, ICMPv6 and ARP capture; ARP spoofing detection;
+  interface selection; fallback to sample mode when capture fails; thresholds
+  from environment variables; automatic retention cleanup; Host header
+  validation, CSRF protection and a Content-Security-Policy.
+- **2026-09-13** — SQLite storage, traffic history, packet search, device
+  tracking, CSV and PCAP export, offline Chart.js and Socket.IO, rotating
+  logs, and the first automated tests.
+- **2026-03-27** — First version: live packet capture with Scapy and a
+  real-time dashboard.
+
+[Unreleased]: https://github.com/betulaltunyuva/Netwatch/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/betulaltunyuva/Netwatch/releases/tag/v1.0.0
