@@ -6,6 +6,11 @@ All notable changes to NetWatch are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Updated scapy to 2.8.0, Flask-SocketIO to 5.7.3 and Ruff to 0.17.7, and
+  the GitHub Actions `checkout` and `setup-python` to v7 (Dependabot).
+
 ## [1.0.0] - 2026-12-20
 
 First versioned release. It collects the work below into one release and adds

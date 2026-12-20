@@ -10,7 +10,7 @@ NetWatch captures local network traffic, analyzes packet metadata, detects suspi
 
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![Flask](https://img.shields.io/badge/Flask-3.1-000000?style=for-the-badge&logo=flask&logoColor=white)
-![Scapy](https://img.shields.io/badge/Scapy-2.7-1E90FF?style=for-the-badge)
+![Scapy](https://img.shields.io/badge/Scapy-2.8-1E90FF?style=for-the-badge)
 ![Socket.IO](https://img.shields.io/badge/Socket.IO-Real--Time-010101?style=for-the-badge&logo=socketdotio&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-Database-003B57?style=for-the-badge&logo=sqlite&logoColor=white)
 [![Tests](https://img.shields.io/github/actions/workflow/status/betulaltunyuva/Netwatch/tests.yml?branch=main&style=for-the-badge&label=Tests&logo=githubactions&logoColor=white)](https://github.com/betulaltunyuva/Netwatch/actions/workflows/tests.yml)
