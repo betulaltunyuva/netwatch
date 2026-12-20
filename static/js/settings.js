@@ -92,6 +92,22 @@ function renderSettings(data) {
     retentionContainer.replaceChildren(
         createSettingField(data.retention)
     );
+
+    const trustedInput = document.getElementById("setting-TRUSTED_IPS");
+    const trustedText = data.trusted_ips.value.join("\n");
+
+    trustedInput.value = trustedText;
+    trustedInput.dataset.savedValue = normalizeAddressList(trustedText);
+}
+
+
+/*
+ * Adres listesini karşılaştırma için tek biçime getirir:
+ * virgül, boşluk ve satır sonları aynı sayılır.
+ */
+function normalizeAddressList(text) {
+
+    return text.split(/[\s,]+/).filter(Boolean).join(",");
 }
 
 
@@ -111,7 +127,7 @@ function clearErrors() {
         error.textContent = "";
     });
 
-    document.querySelectorAll(".setting-field input").forEach(function (input) {
+    document.querySelectorAll(".setting-field input, .setting-field textarea").forEach(function (input) {
         input.classList.remove("has-error");
         input.removeAttribute("aria-invalid");
     });
@@ -160,6 +176,12 @@ function collectChangedValues() {
             values[input.name] = input.value.trim();
         }
     });
+
+    const trustedInput = document.getElementById("setting-TRUSTED_IPS");
+
+    if (normalizeAddressList(trustedInput.value) !== trustedInput.dataset.savedValue) {
+        values[trustedInput.name] = trustedInput.value;
+    }
 
     return values;
 }
@@ -231,7 +253,7 @@ async function saveSettings(event) {
 async function resetSettings() {
 
     const confirmed = window.confirm(
-        "Reset all detection thresholds and the retention period to their defaults?"
+        "Reset all detection thresholds, the trusted devices and the retention period to their defaults?"
     );
 
     if (!confirmed) {

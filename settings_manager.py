@@ -1,3 +1,4 @@
+import ipaddress
 import os
 
 from database import get_connection
@@ -29,6 +30,11 @@ RETENTION_SETTING = "RETENTION_DAYS"
 RETENTION_LIMITS = (0, 365)
 DEFAULT_RETENTION_DAYS = 30
 
+# Güvenilir cihazlar (ör. Pi-hole gibi DNS sunucusu): trafik
+# miktarına ve taramaya dayalı kurallar bunlar için uyarmaz.
+TRUSTED_IPS_SETTING = "TRUSTED_IPS"
+MAX_TRUSTED_IPS = 50
+
 # Veritabanında ayar adlarının önüne eklenir.
 KEY_PREFIX = "netwatch."
 
@@ -45,13 +51,70 @@ def read_saved_settings():
     saved = {}
 
     for row in rows:
+        name = row["setting_key"][len(KEY_PREFIX) :]
+
+        if name == TRUSTED_IPS_SETTING:
+            continue
+
         try:
-            saved[row["setting_key"][len(KEY_PREFIX) :]] = int(row["setting_value"])
+            saved[name] = int(row["setting_value"])
 
         except (TypeError, ValueError):
             continue
 
     return saved
+
+
+def parse_trusted_ips(value):
+    """
+    Güvenilir IP listesini doğrular. Liste veya virgül, boşluk
+    ya da satırla ayrılmış metin kabul eder.
+
+    (sıralı IP listesi, hata mesajı veya None) döndürür.
+    """
+
+    if isinstance(value, str):
+        items = value.replace(",", " ").split()
+
+    elif isinstance(value, list) and all(isinstance(item, str) for item in value):
+        items = [item.strip() for item in value if item.strip()]
+
+    else:
+        return [], "Must be a list of IP addresses."
+
+    addresses = []
+
+    for item in items:
+        try:
+            address = str(ipaddress.ip_address(item))
+
+        except ValueError:
+            return [], f"{item[:60]} is not a valid IP address."
+
+        if address not in addresses:
+            addresses.append(address)
+
+    if len(addresses) > MAX_TRUSTED_IPS:
+        return [], f"At most {MAX_TRUSTED_IPS} addresses can be trusted."
+
+    return addresses, None
+
+
+def read_trusted_ips():
+    """Kaydedilmiş güvenilir IP adreslerini liste olarak döndürür."""
+
+    with get_connection() as connection:
+        row = connection.execute(
+            "SELECT setting_value FROM settings WHERE setting_key = ?",
+            (KEY_PREFIX + TRUSTED_IPS_SETTING,),
+        ).fetchone()
+
+    if row is None:
+        return []
+
+    addresses, error = parse_trusted_ips(row["setting_value"] or "")
+
+    return [] if error else addresses
 
 
 def environment_retention_days():
@@ -96,6 +159,8 @@ def apply_saved_detector_settings(detector: ThreatDetector):
 
         if minimum <= value <= maximum:
             setattr(detector, name, value)
+
+    detector.trusted_ips = set(read_trusted_ips())
 
 
 def describe_source(name, saved):
@@ -143,7 +208,21 @@ def get_settings_data(detector: ThreatDetector):
             "default": DEFAULT_RETENTION_DAYS,
             "source": describe_source(RETENTION_SETTING, saved),
         },
+        "trusted_ips": {
+            "name": TRUSTED_IPS_SETTING,
+            "label": "Trusted devices",
+            "value": sorted(detector.trusted_ips, key=ip_sort_key),
+            "maximum": MAX_TRUSTED_IPS,
+        },
     }
+
+
+def ip_sort_key(value):
+    """IP adreslerini sayısal sıraya göre dizer (IPv4 önce)."""
+
+    address = ipaddress.ip_address(value)
+
+    return (address.version, int(address))
 
 
 def validate_settings(values):
@@ -162,6 +241,16 @@ def validate_settings(values):
         return clean, {"_": "Settings must be a JSON object."}
 
     for name, raw_value in values.items():
+        if name == TRUSTED_IPS_SETTING:
+            addresses, error = parse_trusted_ips(raw_value)
+
+            if error:
+                errors[name] = error
+            else:
+                clean[name] = addresses
+
+            continue
+
         if name not in limits:
             errors[name] = "Unknown setting."
             continue
@@ -208,14 +297,29 @@ def save_settings(values, detector: ThreatDetector):
             ON CONFLICT(setting_key)
             DO UPDATE SET setting_value = excluded.setting_value
             """,
-            [(KEY_PREFIX + name, str(value)) for name, value in clean.items()],
+            [
+                (KEY_PREFIX + name, format_setting_value(value))
+                for name, value in clean.items()
+            ],
         )
 
     for name, value in clean.items():
         if name in DETECTOR_SETTINGS:
             setattr(detector, name, value)
 
+        elif name == TRUSTED_IPS_SETTING:
+            detector.trusted_ips = set(value)
+
     return {"saved": True, "errors": {}}
+
+
+def format_setting_value(value):
+    """Ayar değerini veritabanında saklanacak metne çevirir."""
+
+    if isinstance(value, list):
+        return ",".join(value)
+
+    return str(value)
 
 
 def reset_settings(detector: ThreatDetector):
@@ -228,3 +332,4 @@ def reset_settings(detector: ThreatDetector):
         )
 
     detector.reset_settings()
+    detector.trusted_ips = set()

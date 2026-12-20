@@ -56,6 +56,44 @@
 
             </div>
 
+            <!-- Güvenilir cihazlar -->
+            <div class="search-panel">
+
+                <h2>Trusted Devices</h2>
+
+                <div class="setting-field form-group trusted-ips-field">
+
+                    <label for="setting-TRUSTED_IPS">IP addresses</label>
+
+                    <textarea
+                        id="setting-TRUSTED_IPS"
+                        name="TRUSTED_IPS"
+                        rows="3"
+                        placeholder="192.168.1.5"
+                        spellcheck="false"
+                        autocomplete="off"
+                        aria-describedby="setting-TRUSTED_IPS-help setting-TRUSTED_IPS-error"
+                    ></textarea>
+
+                    <div
+                        id="setting-TRUSTED_IPS-error"
+                        class="setting-error"
+                        hidden
+                    ></div>
+
+                </div>
+
+                <p
+                    id="setting-TRUSTED_IPS-help"
+                    class="setting-meta"
+                >
+                    Traffic volume and scan rules never alert on these devices,
+                    for example a Pi-hole or a backup server that is busy by design.
+                    ARP spoofing is still checked for them. One address per line.
+                </p>
+
+            </div>
+
             <!-- Saklama süresi -->
             <div class="search-panel">
 

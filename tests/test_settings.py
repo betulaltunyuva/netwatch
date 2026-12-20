@@ -88,6 +88,58 @@ class SettingsManagerTests(unittest.TestCase):
             self.assertEqual(settings_manager.get_retention_days(), 30)
 
 
+class TrustedDeviceSettingsTests(unittest.TestCase):
+    def setUp(self):
+        use_temporary_database(self)
+        self.detector = ThreatDetector()
+
+    def test_trusted_devices_are_saved_applied_and_reset(self):
+        result = settings_manager.save_settings(
+            {"TRUSTED_IPS": "192.168.1.5, 192.168.1.30\n2001:DB8::1 192.168.1.5"},
+            detector=self.detector,
+        )
+
+        self.assertTrue(result["saved"])
+        self.assertEqual(
+            self.detector.trusted_ips, {"192.168.1.5", "192.168.1.30", "2001:db8::1"}
+        )
+
+        restarted_detector = ThreatDetector()
+        settings_manager.apply_saved_detector_settings(restarted_detector)
+
+        self.assertEqual(restarted_detector.trusted_ips, self.detector.trusted_ips)
+        self.assertEqual(
+            settings_manager.get_settings_data(restarted_detector)["trusted_ips"][
+                "value"
+            ],
+            ["192.168.1.5", "192.168.1.30", "2001:db8::1"],
+        )
+
+        # Saklanan metin diğer ayarların sayısal okunmasını bozmaz.
+        self.assertNotIn("TRUSTED_IPS", settings_manager.read_saved_settings())
+
+        settings_manager.reset_settings(restarted_detector)
+
+        self.assertEqual(restarted_detector.trusted_ips, set())
+        self.assertEqual(settings_manager.read_trusted_ips(), [])
+
+    def test_invalid_trusted_devices_are_rejected(self):
+        too_many = [f"10.0.0.{index}" for index in range(1, 60)]
+
+        for value in ("192.168.1.300", "not-an-ip", 5, ["10.0.0.1", 7], too_many):
+            with self.subTest(value=value):
+                result = settings_manager.save_settings(
+                    {"TRUSTED_IPS": value, "RETENTION_DAYS": 7},
+                    detector=self.detector,
+                )
+
+                self.assertFalse(result["saved"])
+                self.assertIn("TRUSTED_IPS", result["errors"])
+                self.assertEqual(self.detector.trusted_ips, set())
+
+        self.assertEqual(settings_manager.read_trusted_ips(), [])
+
+
 class DatabaseCompactionTests(unittest.TestCase):
     def setUp(self):
         use_temporary_database(self)
@@ -147,6 +199,18 @@ class SettingsApiTests(unittest.TestCase):
             self.detector.SYN_FLOOD_PACKET_LIMIT,
             ThreatDetector.SYN_FLOOD_PACKET_LIMIT,
         )
+
+    def test_trusted_devices_through_api(self):
+        response = self.client.post(
+            "/api/settings", json={"TRUSTED_IPS": ["192.168.1.5"]}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.detector.trusted_ips, {"192.168.1.5"})
+        self.assertEqual(
+            response.get_json()["settings"]["trusted_ips"]["value"], ["192.168.1.5"]
+        )
+        self.assertIn("Trusted Devices", self.client.get("/settings").get_data(True))
 
     def test_invalid_values_return_field_errors(self):
         response = self.client.post("/api/settings", json={"PORT_SCAN_WINDOW": -1})
