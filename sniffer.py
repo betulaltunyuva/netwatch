@@ -1,7 +1,7 @@
 from collections import Counter, deque
 from datetime import datetime
 from threading import Lock
-from time import monotonic
+from time import monotonic, time
 
 from database import save_alerts, save_packets
 from detector import ThreatDetector
@@ -431,6 +431,8 @@ class NetworkMonitor:
                 destination_port=destination_port,
                 tcp_flags=tcp_flags,
                 destination_ip=ip_layer.dst,
+                current_time=get_packet_time(packet),
+                icmp_response=protocol == "ICMP" and is_icmp_response(packet),
             )
 
             self.detector_error = None
@@ -600,7 +602,9 @@ class NetworkMonitor:
 
         try:
             alert = self.detector.analyze_arp_reply(
-                ip_value=str(arp_layer.psrc), mac_address=str(arp_layer.hwsrc)
+                ip_value=str(arp_layer.psrc),
+                mac_address=str(arp_layer.hwsrc),
+                current_time=get_packet_time(packet),
             )
 
             self.detector_error = None
@@ -839,3 +843,47 @@ def is_icmp_packet(packet):
     # Scapy her ICMPv6 mesaj türü için ayrı bir
     # katman sınıfı kullanır (ICMPv6EchoRequest vb.).
     return any(layer.__name__.startswith("ICMPv6") for layer in packet.layers())
+
+
+# Cevap ve hata mesajı olan ICMP (IPv4) türleri: echo reply,
+# destination unreachable, source quench, redirect, time
+# exceeded, parameter problem, timestamp / info / mask reply.
+ICMP_RESPONSE_TYPES = {0, 3, 4, 5, 11, 12, 14, 16, 18}
+
+# ICMPv6'da 128'den küçük türler hata mesajıdır; 129 echo reply.
+ICMPV6_ECHO_REPLY = 129
+
+
+def is_icmp_response(packet):
+    """
+    ICMP paketinin bir cevap veya hata mesajı olup
+    olmadığını döndürür. Bunlar başka bir trafiğe
+    karşılık gönderilir ve flood kuralında sayılmaz.
+    """
+
+    if packet.haslayer(ICMP):
+        return int(packet[ICMP].type) in ICMP_RESPONSE_TYPES
+
+    for layer in packet.layers():
+        if layer.__name__.startswith("ICMPv6"):
+            icmp_type = int(packet[layer].type)
+
+            return icmp_type < 128 or icmp_type == ICMPV6_ECHO_REPLY
+
+    return False
+
+
+def get_packet_time(packet):
+    """
+    Paketin yakalandığı zamanı (Unix zamanı) döndürür.
+
+    Tespit kuralları işlenme anına değil bu zamana bakar;
+    böylece yoğun anlarda geciken paketler ve kayıtlı
+    trafik (PCAP) doğru zaman aralıklarıyla değerlendirilir.
+    """
+
+    try:
+        return float(packet.time)
+
+    except (AttributeError, TypeError, ValueError):
+        return time()

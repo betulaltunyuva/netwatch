@@ -29,6 +29,11 @@ class ThreatDetector:
     DNS_TRAFFIC_WINDOW = 10
     DNS_PACKET_LIMIT = 100
 
+    # Sahte kaynaklı SYN flood: aynı servise gelen SYN
+    # paketleri en az bu kadar farklı adresten gelmelidir.
+    # Böylece tek kaynaklı flood iki kez bildirilmez.
+    SYN_FLOOD_MIN_SOURCES = 20
+
     # UDP port taraması ayarları. Yalnızca aynı hedef cihazın
     # iyi bilinen portları (1-1023) sayılır; böylece DNS gibi
     # servislerin geçici portlara verdiği cevaplar alarm üretmez.
@@ -69,13 +74,19 @@ class ThreatDetector:
     def __init__(self):
         self.load_settings_from_environment()
 
-        # Kaynak IP adresinin bağlanmaya çalıştığı
-        # hedef portları tutar.
+        # (kaynak IP, hedef IP) çiftinin denediği TCP portları.
+        # Hedef ayrı tutulur; birçok farklı sunucuya bağlanan
+        # bir program (ör. torrent) tarama sayılmaz.
         self.port_attempts = defaultdict(deque)
 
-        # Kaynak IP adreslerinin gönderdiği
-        # SYN paketlerinin zamanlarını tutar.
+        # (kaynak IP, hedef IP, hedef port) için SYN zamanları.
+        # Port ayrı tutulur; birçok portu deneyen bir tarama
+        # aynı zamanda flood sayılmaz.
         self.syn_packets = defaultdict(deque)
+
+        # (hedef IP, hedef port) için (zaman, kaynak IP).
+        # Her paketi farklı sahte adresten gelen flood'u bulur.
+        self.syn_targets = defaultdict(deque)
 
         # Kaynak IP adreslerinin gönderdiği
         # ICMP paketlerinin zamanlarını tutar.
@@ -90,6 +101,11 @@ class ThreatDetector:
 
         # En son oluşturulan uyarıların zamanlarını tutar.
         self.last_alert_times = {}
+
+        # Güvenilir cihazlar: trafik miktarına veya taramaya
+        # dayalı kurallar bu adresler için uyarı üretmez.
+        # ARP spoofing kontrolü bunlar için de yapılır.
+        self.trusted_ips = set()
 
         # IP adresi -> (MAC adresi, son görülme zamanı)
         self.arp_table = {}
@@ -148,6 +164,7 @@ class ThreatDetector:
         tracked_events = (
             (self.port_attempts, self.PORT_SCAN_WINDOW, lambda event: event[0]),
             (self.syn_packets, self.SYN_FLOOD_WINDOW, lambda event: event),
+            (self.syn_targets, self.SYN_FLOOD_WINDOW, lambda event: event[0]),
             (self.icmp_packets, self.ICMP_FLOOD_WINDOW, lambda event: event),
             (self.dns_packets, self.DNS_TRAFFIC_WINDOW, lambda event: event),
             (self.udp_attempts, self.UDP_SCAN_WINDOW, lambda event: event[0]),
@@ -239,10 +256,12 @@ class ThreatDetector:
             "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         }
 
-    def detect_port_scan(self, source_ip, destination_port, tcp_flags, current_time):
+    def detect_port_scan(
+        self, source_ip, destination_port, tcp_flags, current_time, destination_ip=None
+    ):
         """
-        Bir IP adresinin kısa sürede çok sayıda
-        farklı porta SYN paketi gönderip göndermediğini kontrol eder.
+        Bir IP adresinin kısa sürede aynı cihazın çok sayıda
+        farklı portuna SYN paketi gönderip göndermediğini kontrol eder.
         """
 
         if destination_port is None:
@@ -255,7 +274,7 @@ class ThreatDetector:
         if not is_syn_packet:
             return None
 
-        attempts = self.port_attempts[source_ip]
+        attempts = self.port_attempts[(source_ip, destination_ip)]
 
         attempts.append((current_time, destination_port))
 
@@ -272,7 +291,7 @@ class ThreatDetector:
                         "Possible port scan detected from "
                         f"{source_ip}. "
                         f"{len(unique_ports)} different ports "
-                        f"were targeted within "
+                        f"{describe_target(destination_ip)}were targeted within "
                         f"{self.PORT_SCAN_WINDOW} seconds."
                     ),
                     source_ip=source_ip,
@@ -280,9 +299,16 @@ class ThreatDetector:
 
         return None
 
-    def detect_syn_flood(self, source_ip, tcp_flags, current_time):
+    def detect_syn_flood(
+        self,
+        source_ip,
+        tcp_flags,
+        current_time,
+        destination_ip=None,
+        destination_port=None,
+    ):
         """
-        Bir IP adresinden kısa sürede çok fazla
+        Bir IP adresinden aynı servise kısa sürede çok fazla
         SYN paketi gelip gelmediğini kontrol eder.
         """
 
@@ -291,7 +317,7 @@ class ThreatDetector:
         if not is_syn_packet:
             return None
 
-        syn_events = self.syn_packets[source_ip]
+        syn_events = self.syn_packets[(source_ip, destination_ip, destination_port)]
 
         syn_events.append(current_time)
 
@@ -306,6 +332,7 @@ class ThreatDetector:
                         "Possible SYN Flood detected from "
                         f"{source_ip}. "
                         f"{len(syn_events)} SYN packets "
+                        f"{describe_target(destination_ip, destination_port)}"
                         f"were observed within "
                         f"{self.SYN_FLOOD_WINDOW} seconds."
                     ),
@@ -314,11 +341,68 @@ class ThreatDetector:
 
         return None
 
-    def detect_icmp_flood(self, source_ip, current_time):
+    def detect_spoofed_syn_flood(
+        self, source_ip, tcp_flags, current_time, destination_ip, destination_port
+    ):
+        """
+        Aynı servise kısa sürede çok sayıda farklı adresten
+        SYN paketi gelip gelmediğini kontrol eder.
+
+        Kaynak adresler sahte olabileceği için uyarının
+        kaynak IP alanı boş bırakılır; hedef mesajda yazar.
+        """
+
+        is_syn_packet = "S" in tcp_flags and "A" not in tcp_flags
+
+        if not is_syn_packet or destination_ip is None:
+            return None
+
+        target_events = self.syn_targets[(destination_ip, destination_port)]
+
+        target_events.append((current_time, source_ip))
+
+        self.remove_old_port_attempts(
+            target_events, current_time, self.SYN_FLOOD_WINDOW
+        )
+
+        if len(target_events) < self.SYN_FLOOD_PACKET_LIMIT:
+            return None
+
+        sources = {source for _, source in target_events}
+
+        if len(sources) < self.SYN_FLOOD_MIN_SOURCES:
+            return None
+
+        target = describe_target(destination_ip, destination_port).strip()
+
+        if not self.can_create_alert("SYN_FLOOD", target, current_time):
+            return None
+
+        return self.create_alert(
+            alert_type="SYN_FLOOD",
+            severity="CRITICAL",
+            message=(
+                f"Possible SYN Flood {target}. "
+                f"{len(target_events)} SYN packets from {len(sources)} "
+                f"different addresses were observed within "
+                f"{self.SYN_FLOOD_WINDOW} seconds. "
+                "The source addresses may be spoofed."
+            ),
+            source_ip=None,
+        )
+
+    def detect_icmp_flood(self, source_ip, current_time, icmp_response=False):
         """
         Bir IP adresinden kısa sürede çok fazla
         ICMP paketi gelip gelmediğini kontrol eder.
+
+        Ping cevapları ve hata mesajları sayılmaz; aksi
+        halde saldırıya cevap veren cihaz da saldırgan
+        gibi görünür.
         """
+
+        if icmp_response:
+            return None
 
         icmp_events = self.icmp_packets[source_ip]
 
@@ -470,6 +554,8 @@ class ThreatDetector:
         destination_port=None,
         tcp_flags="",
         destination_ip=None,
+        current_time=None,
+        icmp_response=False,
     ):
         """
         Bir paketi bütün saldırı kurallarına göre analiz eder.
@@ -477,11 +563,18 @@ class ThreatDetector:
         Bulunan uyarıları liste olarak döndürür.
         """
 
-        current_time = time()
+        # Kayıtlı trafik oynatılırken paketin kendi zamanı
+        # verilir; verilmezse şu anki zaman kullanılır.
+        if current_time is None:
+            current_time = time()
+
         detected_alerts = []
 
         if current_time - self.last_state_cleanup >= self.STATE_CLEANUP_INTERVAL:
             self.cleanup_inactive_sources(current_time)
+
+        if source_ip in self.trusted_ips:
+            return detected_alerts
 
         if protocol == "TCP":
             port_scan_alert = self.detect_port_scan(
@@ -489,21 +582,29 @@ class ThreatDetector:
                 destination_port=destination_port,
                 tcp_flags=tcp_flags,
                 current_time=current_time,
+                destination_ip=destination_ip,
             )
 
             if port_scan_alert is not None:
                 detected_alerts.append(port_scan_alert)
 
-            syn_flood_alert = self.detect_syn_flood(
-                source_ip=source_ip, tcp_flags=tcp_flags, current_time=current_time
-            )
+            for detect in (self.detect_syn_flood, self.detect_spoofed_syn_flood):
+                syn_flood_alert = detect(
+                    source_ip=source_ip,
+                    tcp_flags=tcp_flags,
+                    current_time=current_time,
+                    destination_ip=destination_ip,
+                    destination_port=destination_port,
+                )
 
-            if syn_flood_alert is not None:
-                detected_alerts.append(syn_flood_alert)
+                if syn_flood_alert is not None:
+                    detected_alerts.append(syn_flood_alert)
 
         elif protocol == "ICMP":
             icmp_flood_alert = self.detect_icmp_flood(
-                source_ip=source_ip, current_time=current_time
+                source_ip=source_ip,
+                current_time=current_time,
+                icmp_response=icmp_response,
             )
 
             if icmp_flood_alert is not None:
@@ -530,3 +631,15 @@ class ThreatDetector:
                 detected_alerts.append(udp_scan_alert)
 
         return detected_alerts
+
+
+def describe_target(destination_ip, destination_port=None):
+    """Uyarı mesajı için "on 10.0.0.5:80 " gibi bir metin döndürür."""
+
+    if destination_ip is None:
+        return ""
+
+    if destination_port is None:
+        return f"on {destination_ip} "
+
+    return f"on {destination_ip}:{destination_port} "

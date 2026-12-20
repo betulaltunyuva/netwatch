@@ -160,6 +160,94 @@ class ThreatDetectorTests(unittest.TestCase):
             )
         )
 
+    def alert_types(self, packets, detector=None):
+        """Paketleri (kaynak, protokol, ayarlar) olarak işler; uyarı türlerini döndürür."""
+
+        detector = detector or self.detector
+        alerts = []
+
+        for index, (source_ip, protocol, options) in enumerate(packets):
+            alerts.extend(
+                detector.analyze_packet(
+                    source_ip, protocol, current_time=1000 + index * 0.01, **options
+                )
+            )
+
+        return [alert["alert_type"] for alert in alerts]
+
+    def test_connections_to_many_servers_are_not_a_port_scan(self):
+        # Torrent istemcisi: her eş farklı sunucuda, farklı portta.
+        packets = [
+            (
+                "10.0.0.5",
+                "TCP",
+                {
+                    "destination_ip": f"203.0.113.{index}",
+                    "destination_port": 6881 + index * 7,
+                    "tcp_flags": "S",
+                },
+            )
+            for index in range(40)
+        ]
+
+        self.assertEqual(self.alert_types(packets), [])
+
+    def test_port_scan_is_not_also_reported_as_syn_flood(self):
+        packets = [
+            (
+                "10.0.0.66",
+                "TCP",
+                {
+                    "destination_ip": "10.0.0.10",
+                    "destination_port": port,
+                    "tcp_flags": "S",
+                },
+            )
+            for port in range(1, 1001)
+        ]
+
+        self.assertEqual(self.alert_types(packets), ["PORT_SCAN"])
+
+    def test_spoofed_syn_flood_is_detected_without_a_source(self):
+        alerts = []
+
+        for index in range(ThreatDetector.SYN_FLOOD_PACKET_LIMIT):
+            alerts.extend(
+                self.detector.analyze_packet(
+                    f"198.51.{index // 250}.{index % 250 + 1}",
+                    "TCP",
+                    destination_ip="10.0.0.10",
+                    destination_port=80,
+                    tcp_flags="S",
+                    current_time=1000 + index * 0.001,
+                )
+            )
+
+        self.assertEqual([alert["alert_type"] for alert in alerts], ["SYN_FLOOD"])
+        self.assertIsNone(alerts[0]["source_ip"])
+        self.assertIn("10.0.0.10:80", alerts[0]["message"])
+
+    def test_ping_replies_are_not_counted_as_a_flood(self):
+        requests = [("10.0.0.66", "ICMP", {})] * 60
+        replies = [("10.0.0.10", "ICMP", {"icmp_response": True})] * 60
+
+        self.assertEqual(self.alert_types(replies), [])
+        self.assertEqual(self.alert_types(requests), ["ICMP_FLOOD"])
+
+    def test_trusted_devices_raise_no_traffic_alerts(self):
+        self.detector.trusted_ips = {"10.0.0.53"}
+
+        dns_queries = [("10.0.0.53", "UDP", {"destination_port": 53})] * 200
+
+        self.assertEqual(self.alert_types(dns_queries), [])
+
+        # ARP spoofing güvenilir cihazlar için de kontrol edilir.
+        self.detector.analyze_arp_reply("10.0.0.53", "aa:aa:aa:aa:aa:aa", 1000)
+
+        alert = self.detector.analyze_arp_reply("10.0.0.53", "bb:bb:bb:bb:bb:bb", 1001)
+
+        self.assertEqual(alert["alert_type"], "ARP_SPOOFING")
+
 
 if __name__ == "__main__":
     unittest.main()

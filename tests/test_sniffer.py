@@ -242,6 +242,61 @@ class PacketProcessingTests(unittest.TestCase):
         self.assertEqual(monitor.pending_domains, {})
         self.assertEqual(monitor.pending_hostnames, {})
 
+    def test_icmp_replies_and_errors_are_recognized(self):
+        from scapy.all import (
+            ICMP,
+            IP,
+            Ether,
+            ICMPv6DestUnreach,
+            ICMPv6EchoReply,
+            ICMPv6EchoRequest,
+            IPv6,
+        )
+
+        from sniffer import is_icmp_response
+
+        BROADCAST = "ff:ff:ff:ff:ff:ff"
+
+        def ipv4(icmp_type):
+            return (
+                Ether(dst=BROADCAST)
+                / IP(src="10.0.0.1", dst="10.0.0.2")
+                / ICMP(type=icmp_type)
+            )
+
+        def ipv6(layer):
+            return (
+                Ether(dst=BROADCAST)
+                / IPv6(src="2001:db8::1", dst="2001:db8::2")
+                / layer
+            )
+
+        self.assertFalse(is_icmp_response(ipv4(8)))
+        self.assertTrue(is_icmp_response(ipv4(0)))
+        self.assertTrue(is_icmp_response(ipv4(3)))
+        self.assertFalse(is_icmp_response(ipv6(ICMPv6EchoRequest())))
+        self.assertTrue(is_icmp_response(ipv6(ICMPv6EchoReply())))
+        self.assertTrue(is_icmp_response(ipv6(ICMPv6DestUnreach())))
+
+    def test_detection_uses_the_capture_time(self):
+        from scapy.all import IP, TCP, Ether
+
+        monitor = NetworkMonitor()
+
+        # 15 port 20 saniyeye yayılmış: işlenme anı değil,
+        # paketlerin yakalanma zamanı esas alınır.
+        for index in range(15):
+            packet = (
+                Ether(dst="ff:ff:ff:ff:ff:ff")
+                / IP(src="10.0.0.66", dst="10.0.0.10")
+                / TCP(sport=40000, dport=1000 + index, flags="S")
+            )
+            packet.time = 1_000_000 + index * 1.5
+            monitor.process_packet(packet)
+
+        self.assertEqual(monitor.pending_alerts, [])
+        self.assertEqual(monitor.skipped_packets, 0)
+
 
 if __name__ == "__main__":
     unittest.main()
