@@ -146,7 +146,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 | 🧹 Data Retention | Deletes old records automatically every hour or manually from the Export page, then shrinks the database file |
 | 🩺 Capture Health Check | Detects capture failures and skips malformed packets without stopping |
 | 🔐 Local Security | Host validation, CSRF protection, and a strict Content-Security-Policy without inline scripts |
-| 🧪 Automated Tests | 99 tests plus formatting, lint, and dependency vulnerability checks, run automatically with GitHub Actions |
+| 🧪 Automated Tests | 108 tests plus formatting, lint, and dependency vulnerability checks, run automatically with GitHub Actions |
 | 📴 Offline Assets | Uses local Chart.js and Socket.IO files without CDN dependency |
 | 🧾 Rotating Logs | Prevents unlimited log file growth |
 | 🧪 Sample Mode | Provides demonstration data when live capture is unavailable |
@@ -328,7 +328,16 @@ It also stores:
 - Device name and where it was learned (DHCP or mDNS)
 - Domains visited per device and hour, with the number of lookups and connections
 
-Packet and alert records are written to SQLite in batches by a background loop. Device packet counts are updated while packets are saved, so the Devices page loads quickly even with a large database. Older databases are migrated automatically on startup.
+Packet and alert records are written to SQLite in batches by a background loop. Device packet counts are updated while packets are saved, so the Devices page loads quickly even with a large database.
+
+### Database Upgrades
+
+The database records its schema version inside the file (`PRAGMA user_version`). When a newer NetWatch starts, it upgrades the database step by step with the migrations in [`migrations.py`](migrations.py):
+
+- **A backup comes first.** Before an existing database is changed, a copy is saved to `data/backups/` (the newest three are kept).
+- **Each step is all or nothing.** A step and its version number are written in one transaction, so a failed step leaves the database exactly as it was.
+- **No downgrades.** A database created by a newer NetWatch is not opened; NetWatch stops with a clear message instead of risking the data.
+- **Databases from before versioning** (any schema since September 2026) are recognized and upgraded too. The tests upgrade a copy of every earlier schema, with data, and check that the result matches a new database.
 
 ### Data Retention
 
@@ -396,7 +405,8 @@ Netwatch/
 ├── alert_manager.py           # Alert filters and seen status
 ├── app.py                     # create_app(), routes, security, live update loop
 ├── config.py                  # All settings, read from NETWATCH_* variables
-├── database.py                # SQLite schema, migrations, history, cleanup
+├── database.py                # SQLite connection, history, cleanup
+├── migrations.py              # Versioned schema upgrades with backups
 ├── detector.py                # Rule-based threat detection
 ├── device_identity.py         # Device names, manufacturers, private MACs
 ├── device_manager.py          # Local device tracking
@@ -454,6 +464,8 @@ Netwatch/
     ├── test_evaluation.py
     ├── test_hardening.py
     ├── test_isolation.py
+    ├── test_migrations.py
+    ├── fixtures/schemas/      # Database schemas of earlier versions
     ├── test_release.py
     ├── test_settings.py
     └── test_sniffer.py
@@ -461,7 +473,7 @@ Netwatch/
 
 </details>
 
-The virtual environment, SQLite database, logs, cache files, and generated PCAP files are excluded from Git.
+The virtual environment, SQLite database and its backups, logs, cache files, and generated PCAP files are excluded from Git.
 
 ---
 
@@ -585,7 +597,7 @@ python -m unittest discover -s tests -v
 Expected result:
 
 ```text
-Ran 99 tests
+Ran 108 tests
 
 OK
 ```
@@ -613,7 +625,8 @@ pip-audit -r requirements.txt     # known vulnerabilities in dependencies
 | Area | Covered Behavior |
 |---|---|
 | Web application | Pages, JSON API endpoints, security headers, Host header validation, CSRF protection of the cleanup, alert, and settings endpoints, templates without inline scripts |
-| Database | Packet search, CSV export, device tracking, retention cleanup, database compaction and size, device packet counters, database migration, filling empty history minutes |
+| Database | Packet search, CSV export, device tracking, retention cleanup, database compaction and size, device packet counters, filling empty history minutes |
+| Database upgrades | New databases get the latest version, every earlier schema upgrades with its data to the same schema as a new database, backups, rollback of a failed step, refusing newer databases, the unseen-alerts index |
 | Threat detection | TCP and UDP port scans (without false alarms from DNS replies or many servers), SYN floods from one or spoofed sources, ICMP floods without counting replies, DNS traffic, ARP spoofing, trusted devices, thresholds from environment variables, memory cleanup |
 | Detection accuracy | Every evaluation scenario has its expected result, attacks raise only the expected alert, saved PCAPs replay with the same alerts |
 | Packet capture | Sample mode, batch database writes, capture failure detection, malformed packets, IPv6 and ICMPv6 processing, ICMP replies and errors, detection by capture time, ARP alerts, collecting domains and device names |

@@ -6,6 +6,15 @@ All notable changes to NetWatch are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Versioned database upgrades** (`migrations.py`). The schema version is
+  stored in the database file; upgrades run step by step, each in one
+  transaction, after a backup to `data/backups/`. Databases from before
+  versioning are recognized, and a database from a newer NetWatch is refused
+  with a clear message.
+- An index for unseen alerts, used by the alert count shown on every page.
+
 ### Changed
 
 - Updated scapy to 2.8.0, Flask-SocketIO to 5.7.3 and Ruff to 0.17.7, and
