@@ -1,10 +1,12 @@
 from collections import Counter, deque
+from collections.abc import Mapping
 from datetime import datetime
 from threading import Lock
 from time import monotonic, time
+from typing import Any
 
 from database import save_alerts, save_packets
-from detector import ThreatDetector
+from detector import Alert, ThreatDetector
 from device_identity import extract_hostnames
 from device_manager import is_local_ip, save_device_hostnames, save_devices
 from domain_extractor import DomainExtractor
@@ -15,7 +17,13 @@ logger = get_logger(__name__)
 
 
 try:
-    from scapy.all import ARP, ICMP, IP, TCP, UDP, AsyncSniffer, Ether, IPv6
+    # scapy.all bütün protokol katmanlarını yükler (paketlerin tam
+    # çözümlenmesi için); sınıflar tanımlandıkları modüllerden alınır.
+    import scapy.all  # noqa: F401
+    from scapy.layers.inet import ICMP, IP, TCP, UDP
+    from scapy.layers.inet6 import IPv6
+    from scapy.layers.l2 import ARP, Ether
+    from scapy.sendrecv import AsyncSniffer
 
     SCAPY_AVAILABLE = True
     SCAPY_IMPORT_ERROR = None
@@ -51,7 +59,9 @@ class NetworkMonitor:
     # için beklenecek süre (saniye).
     CAPTURE_STARTUP_CHECK = 1
 
-    def __init__(self, interface=None, detector=None):
+    def __init__(
+        self, interface: str | None = None, detector: ThreatDetector | None = None
+    ) -> None:
         self.lock = Lock()
 
         # Dinlenecek ağ arayüzü. Boş bırakılırsa
@@ -62,61 +72,61 @@ class NetworkMonitor:
         # ayarlar sayfası aynı nesneyi değiştirir.
         self.detector = detector if detector is not None else ThreatDetector()
 
-        self.sniffer = None
+        self.sniffer: AsyncSniffer | None = None
         self.running = False
         self.sample_mode = False
 
-        self.capture_error = None
-        self.database_error = None
-        self.detector_error = None
-        self.device_error = None
+        self.capture_error: str | None = None
+        self.database_error: str | None = None
+        self.detector_error: str | None = None
+        self.device_error: str | None = None
 
         self.total_packets = 0
         self.tcp_packets = 0
         self.udp_packets = 0
         self.icmp_packets = 0
 
-        self.source_counter = Counter()
-        self.port_counter = Counter()
+        self.source_counter: Counter[str] = Counter()
+        self.port_counter: Counter[int] = Counter()
 
-        self.recent_packets = deque(maxlen=10)
+        self.recent_packets: deque[dict[str, Any]] = deque(maxlen=10)
 
-        self.security_alerts = deque(maxlen=10)
+        self.security_alerts: deque[Alert] = deque(maxlen=10)
 
-        self.raw_packets = deque(maxlen=self.RAW_PACKET_BUFFER_SIZE)
+        self.raw_packets: deque[Any] = deque(maxlen=self.RAW_PACKET_BUFFER_SIZE)
 
-        self.device_last_updates = {}
+        self.device_last_updates: dict[str, float] = {}
 
         # İşlenirken hata veren ve atlanan paket sayısı.
         self.skipped_packets = 0
 
         # Veritabanına kaydedilmeyi bekleyen veriler.
-        self.pending_packets = []
-        self.pending_alerts = []
+        self.pending_packets: list[dict[str, Any]] = []
+        self.pending_alerts: list[Alert] = []
 
         # (cihaz, alan adı, saat) -> ziyaret kaydı
-        self.pending_domains = {}
+        self.pending_domains: dict[tuple[str, str, str], dict[str, Any]] = {}
 
         # IP adresi -> cihaz adı kaydı
-        self.pending_hostnames = {}
+        self.pending_hostnames: dict[str, dict[str, Any]] = {}
 
         # IP adresi -> son görülen cihaz kaydı
-        self.pending_devices = {}
+        self.pending_devices: dict[str, dict[str, Any]] = {}
 
         # Bellek sınırı yüzünden atılan kayıt sayısı.
         self.dropped_records = 0
 
         self.domain_extractor = DomainExtractor()
 
-        self.recent_domains = deque(maxlen=10)
+        self.recent_domains: deque[dict[str, Any]] = deque(maxlen=10)
 
         self.last_database_flush = monotonic()
         self.last_updated = datetime.now()
 
         # Son paketin geldiği an (Unix zamanı); sağlık kontrolü için.
-        self.last_packet_time = None
+        self.last_packet_time: float | None = None
 
-    def start(self):
+    def start(self) -> bool:
         """Paket yakalamayı arka planda başlatır."""
 
         if self.running:
@@ -174,7 +184,7 @@ class NetworkMonitor:
 
             return False
 
-    def is_capture_thread_alive(self):
+    def is_capture_thread_alive(self) -> bool:
         """
         Paket yakalama thread'inin hâlâ
         çalışıp çalışmadığını kontrol eder.
@@ -187,7 +197,7 @@ class NetworkMonitor:
 
         return capture_thread is not None and capture_thread.is_alive()
 
-    def check_capture_health(self):
+    def check_capture_health(self) -> None:
         """
         Yakalama sonradan beklenmedik şekilde
         durduysa durumu ve hata mesajını günceller.
@@ -206,13 +216,13 @@ class NetworkMonitor:
 
         logger.error(self.capture_error)
 
-    def activate_sample_mode(self, reason):
+    def activate_sample_mode(self, reason: str) -> None:
         """
         Canlı paket yakalama çalışmadığında
         güvenli örnek verileri gösterir.
         """
 
-        sample_packets = []
+        sample_packets: list[dict[str, Any]] = []
 
         for index in range(48):
             protocol = "TCP" if index < 6 else "UDP"
@@ -289,7 +299,7 @@ class NetworkMonitor:
 
         logger.warning(self.capture_error)
 
-    def stop(self):
+    def stop(self) -> None:
         """Paket yakalamayı durdurur."""
 
         if self.sniffer is not None and self.running:
@@ -304,7 +314,9 @@ class NetworkMonitor:
         # Program kapanırken bekleyen kayıtları kaydeder.
         self.flush_database(force=True)
 
-    def track_device(self, source_ip, source_mac, seen_at):
+    def track_device(
+        self, source_ip: str, source_mac: str | None, seen_at: str
+    ) -> None:
         """Yerel ağdaki kaynak cihazı kaydeder."""
 
         if not is_local_ip(source_ip):
@@ -331,7 +343,7 @@ class NetworkMonitor:
 
         self.device_last_updates[source_ip] = current_time
 
-    def process_packet(self, packet):
+    def process_packet(self, packet: Any) -> None:
         """
         Yakalanan her ağ paketi için çalışır.
 
@@ -350,7 +362,7 @@ class NetworkMonitor:
 
             logger.exception("Packet could not be processed and was skipped")
 
-    def handle_packet(self, packet):
+    def handle_packet(self, packet: Any) -> None:
         """Bir paketi analiz eder ve sayaçları günceller."""
 
         if packet.haslayer(ARP):
@@ -494,7 +506,7 @@ class NetworkMonitor:
     # aşılınca toplu olarak kırpılır.
     PENDING_TRIM_STEP = 500
 
-    def trim_pending_records(self, force=False):
+    def trim_pending_records(self, force: bool = False) -> None:
         """
         Bekleyen kayıtlar sınırı aşarsa en eskilerini atar.
         self.lock tutulurken çağrılmalıdır.
@@ -524,8 +536,13 @@ class NetworkMonitor:
             self.dropped_records += overflow
 
     def collect_names(
-        self, packet, ip_layer, source_port, destination_port, captured_at
-    ):
+        self,
+        packet: Any,
+        ip_layer: Any,
+        source_port: int | None,
+        destination_port: int | None,
+        captured_at: datetime,
+    ) -> None:
         """
         Paketteki alan adlarını ve cihaz adı
         duyurularını kaydedilmek üzere toplar.
@@ -593,7 +610,7 @@ class NetworkMonitor:
                     "seen_at": seen_at,
                 }
 
-    def handle_arp_packet(self, packet):
+    def handle_arp_packet(self, packet: Any) -> None:
         """
         ARP yanıtlarını (is-at) ARP spoofing
         kuralına göre kontrol eder.
@@ -628,7 +645,7 @@ class NetworkMonitor:
 
             self.pending_alerts.append(alert)
 
-    def flush_database(self, force=False):
+    def flush_database(self, force: bool = False) -> int:
         """
         Bekleyen paketleri ve uyarıları
         SQLite veritabanına toplu kaydeder.
@@ -724,7 +741,7 @@ class NetworkMonitor:
 
             return 0
 
-    def get_capture_packets(self):
+    def get_capture_packets(self) -> list[Any]:
         """
         PCAP dışa aktarımı için ham
         paketlerin kopyasını döndürür.
@@ -733,7 +750,7 @@ class NetworkMonitor:
         with self.lock:
             return [packet.copy() for packet in self.raw_packets]
 
-    def export_capture_pcap(self):
+    def export_capture_pcap(self) -> tuple[bytes, str] | None:
         """
         Bellekteki paketleri PCAP olarak döndürür:
         (dosya baytları, dosya adı) veya paket yoksa None.
@@ -751,7 +768,7 @@ class NetworkMonitor:
 
         return export_result["buffer"].getvalue(), export_result["filename"]
 
-    def apply_detector_settings(self, values):
+    def apply_detector_settings(self, values: Mapping[str, Any]) -> None:
         """
         Ayarlar sayfasında kaydedilen eşikleri ve güvenilir
         cihazları dedektöre uygular.
@@ -764,7 +781,7 @@ class NetworkMonitor:
             elif name == "trusted_ips":
                 self.detector.trusted_ips = set(value)
 
-    def get_health(self):
+    def get_health(self) -> dict[str, Any]:
         """Paket yakalamanın ve kayıtların durumunu döndürür."""
 
         self.check_capture_health()
@@ -806,7 +823,7 @@ class NetworkMonitor:
             "device_error": self.device_error,
         }
 
-    def get_capture_packet_count(self):
+    def get_capture_packet_count(self) -> int:
         """
         PCAP dosyasına aktarılabilecek
         paket sayısını döndürür.
@@ -815,7 +832,7 @@ class NetworkMonitor:
         with self.lock:
             return len(self.raw_packets)
 
-    def get_summary(self):
+    def get_summary(self) -> dict[str, Any]:
         """Canlı dashboard verilerini oluşturur."""
 
         self.check_capture_health()
@@ -909,7 +926,7 @@ class NetworkMonitor:
         }
 
 
-def is_icmp_packet(packet):
+def is_icmp_packet(packet: Any) -> bool:
     """
     Paketin ICMP (IPv4) veya ICMPv6
     içerip içermediğini kontrol eder.
@@ -932,7 +949,7 @@ ICMP_RESPONSE_TYPES = {0, 3, 4, 5, 11, 12, 14, 16, 18}
 ICMPV6_ECHO_REPLY = 129
 
 
-def is_icmp_response(packet):
+def is_icmp_response(packet: Any) -> bool:
     """
     ICMP paketinin bir cevap veya hata mesajı olup
     olmadığını döndürür. Bunlar başka bir trafiğe
@@ -951,7 +968,7 @@ def is_icmp_response(packet):
     return False
 
 
-def get_packet_time(packet):
+def get_packet_time(packet: Any) -> float:
     """
     Paketin yakalandığı zamanı (Unix zamanı) döndürür.
 

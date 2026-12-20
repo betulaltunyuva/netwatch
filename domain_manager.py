@@ -1,4 +1,6 @@
+from collections.abc import Iterable
 from datetime import datetime, timedelta
+from typing import Any
 
 from database import get_connection
 from device_identity import describe_vendor, get_this_computer
@@ -13,7 +15,7 @@ ALLOWED_RANGES = {
 DEFAULT_MINUTES = 1440
 
 
-def normalize_domain_minutes(minutes):
+def normalize_domain_minutes(minutes: Any) -> int:
     """
     Zaman aralığını izin verilen değerlerden
     biriyle sınırlar (1 saat, 1 gün, 7 gün, 30 gün).
@@ -31,7 +33,7 @@ def normalize_domain_minutes(minutes):
     return DEFAULT_MINUTES
 
 
-def normalize_text_filter(value, maximum_length):
+def normalize_text_filter(value: Any, maximum_length: int) -> str:
     """Arama metnini temizler ve kısaltır."""
 
     if value is None:
@@ -40,7 +42,7 @@ def normalize_text_filter(value, maximum_length):
     return str(value).strip().lower()[:maximum_length]
 
 
-def normalize_limit(value, default_value=100):
+def normalize_limit(value: Any, default_value: int = 100) -> int:
     """Gösterilecek satır sayısını 10 ile 500 arasında tutar."""
 
     try:
@@ -52,7 +54,7 @@ def normalize_limit(value, default_value=100):
     return max(10, min(limit, 500))
 
 
-def get_period_start(seen_at):
+def get_period_start(seen_at: str) -> str:
     """
     Görülme zamanının ait olduğu saati döndürür.
 
@@ -62,7 +64,7 @@ def get_period_start(seen_at):
     return seen_at[:13] + ":00:00"
 
 
-def save_domain_visits(visits):
+def save_domain_visits(visits: Iterable[dict[str, Any]]) -> None:
     """
     Alan adı ziyaretlerini toplu olarak kaydeder.
 
@@ -105,7 +107,9 @@ def save_domain_visits(visits):
         )
 
 
-def build_domain_filters(minutes, device_ip, search):
+def build_domain_filters(
+    minutes: int, device_ip: str, search: str
+) -> tuple[str, list[Any]]:
     """
     Alan adı sorguları için güvenli SQL koşulları oluşturur.
     """
@@ -128,7 +132,9 @@ def build_domain_filters(minutes, device_ip, search):
     return ("WHERE " + " AND ".join(conditions), parameters)
 
 
-def get_device_label(device_ip, hostname, mac_address):
+def get_device_label(
+    device_ip: str, hostname: str | None, mac_address: str | None
+) -> str:
     """
     Cihaz için okunabilir bir ad oluşturur.
     """
@@ -151,7 +157,12 @@ def get_device_label(device_ip, hostname, mac_address):
     return device_ip
 
 
-def get_domains_data(minutes=DEFAULT_MINUTES, device_ip="", search="", limit=100):
+def get_domains_data(
+    minutes: Any = DEFAULT_MINUTES,
+    device_ip: Any = "",
+    search: Any = "",
+    limit: Any = 100,
+) -> dict[str, Any]:
     """
     Alan adları sayfası için özet, en çok ziyaret edilen
     alan adları ve cihaz bazlı etkinliği döndürür.
@@ -236,7 +247,7 @@ def get_domains_data(minutes=DEFAULT_MINUTES, device_ip="", search="", limit=100
             device_parameters,
         ).fetchall()
 
-    def format_sources(value):
+    def format_sources(value: str | None) -> list[str]:
         return sorted(set((value or "").split(","))) if value else []
 
     return {
@@ -283,7 +294,9 @@ def get_domains_data(minutes=DEFAULT_MINUTES, device_ip="", search="", limit=100
     }
 
 
-def get_top_domains_by_device(minutes=1440, per_device=3):
+def get_top_domains_by_device(
+    minutes: int = 1440, per_device: int = 3
+) -> dict[str, list[str]]:
     """
     Her cihazın en çok bağlandığı alan adlarını döndürür.
 
@@ -316,7 +329,7 @@ def get_top_domains_by_device(minutes=1440, per_device=3):
             (start_time, per_device),
         ).fetchall()
 
-    top_domains = {}
+    top_domains: dict[str, list[str]] = {}
 
     for row in rows:
         top_domains.setdefault(row["device_ip"], []).append(row["domain"])

@@ -1,11 +1,12 @@
 from datetime import datetime
+from typing import Any
 
 from database import get_connection
 
 ALLOWED_PROTOCOLS = {"TCP", "UDP", "ICMP", "OTHER"}
 
 
-def normalize_ip_search(value):
+def normalize_ip_search(value: Any) -> str:
     """
     IP arama değerini temizler.
 
@@ -19,7 +20,7 @@ def normalize_ip_search(value):
     return str(value).strip()[:45]
 
 
-def normalize_protocol(value):
+def normalize_protocol(value: Any) -> str:
     """
     Protokol değerini kontrol eder.
     """
@@ -35,7 +36,7 @@ def normalize_protocol(value):
     return protocol
 
 
-def normalize_port(value):
+def normalize_port(value: Any) -> int | None:
     """
     Port değerinin 1 ile 65535 arasında
     geçerli bir sayı olmasını sağlar.
@@ -56,7 +57,7 @@ def normalize_port(value):
     return None
 
 
-def normalize_limit(value):
+def normalize_limit(value: Any) -> int:
     """
     Gösterilecek paket sayısını sınırlar.
     """
@@ -70,7 +71,7 @@ def normalize_limit(value):
     return max(10, min(limit, 500))
 
 
-def normalize_datetime(value, is_end=False):
+def normalize_datetime(value: Any, is_end: bool = False) -> str | None:
     """
     HTML datetime-local değerini SQLite tarih
     biçimine dönüştürür.
@@ -106,19 +107,19 @@ def normalize_datetime(value, is_end=False):
 
 
 def build_packet_filters(
-    source_ip="",
-    destination_ip="",
-    protocol="",
-    port=None,
-    start_time=None,
-    end_time=None,
-):
+    source_ip: Any = "",
+    destination_ip: Any = "",
+    protocol: Any = "",
+    port: Any = None,
+    start_time: Any = None,
+    end_time: Any = None,
+) -> tuple[str, list[Any], dict[str, Any]]:
     """
     Filtrelere göre güvenli SQL koşulları oluşturur.
     """
 
     conditions = []
-    parameters = []
+    parameters: list[Any] = []
 
     normalized_source_ip = normalize_ip_search(source_ip)
 
@@ -194,14 +195,14 @@ def build_packet_filters(
 
 
 def search_packets(
-    source_ip="",
-    destination_ip="",
-    protocol="",
-    port=None,
-    start_time=None,
-    end_time=None,
-    limit=100,
-):
+    source_ip: Any = "",
+    destination_ip: Any = "",
+    protocol: Any = "",
+    port: Any = None,
+    start_time: Any = None,
+    end_time: Any = None,
+    limit: Any = 100,
+) -> dict[str, Any]:
     """
     Girilen filtrelere göre paketleri arar.
 

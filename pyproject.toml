@@ -41,3 +41,42 @@ select = ["E", "W", "F", "I", "B", "UP"]
 # Uzun satırları formatlayıcı yönetir; sabit metinler ve SQL
 # sorguları bölünmediği için bu kural kapatılır.
 ignore = ["E501"]
+
+
+# Tip denetimi. Kullanım: mypy
+[tool.mypy]
+python_version = "3.10"
+# Windows ve Linux (CI) aynı sonucu versin diye tek platform denetlenir.
+platform = "linux"
+files = ["*.py", "evaluation"]
+exclude = ["^venv/", "^tests/"]
+check_untyped_defs = true
+# Her fonksiyonun parametre ve dönüş tipleri yazılmalıdır.
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+strict_equality = true
+pretty = false
+
+# Scapy ve Flask-SocketIO tip bilgisi yayımlamıyor.
+[[tool.mypy.overrides]]
+module = ["scapy.*", "flask_socketio.*"]
+ignore_missing_imports = true
+
+# Test kapsamı. Kullanım: coverage run -m unittest discover -s tests
+# ardından coverage combine ve coverage report.
+[tool.coverage.run]
+source = ["."]
+omit = ["tests/*", "venv/*", ".venv/*"]
+branch = true
+# Yakalama alt sürecinde çalışan kod da ölçülür.
+concurrency = ["thread", "multiprocessing"]
+parallel = true
+
+[tool.coverage.report]
+# Kapsam bu değerin altına düşerse CI başarısız olur.
+fail_under = 85
+show_missing = false
+skip_covered = false
+precision = 1

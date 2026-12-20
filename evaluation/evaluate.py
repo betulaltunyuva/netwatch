@@ -16,8 +16,10 @@ yakalamadaki gibi işlenir; veritabanına hiçbir şey yazılmaz.
 import argparse
 import random
 import sys
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from detector import ThreatDetector
 from evaluation.scenarios import SCENARIOS, START_TIME, Scenario
@@ -26,6 +28,12 @@ from sniffer import NetworkMonitor
 # Rastgele değerlerin tohumu; sonuçlar her seferinde aynıdır.
 SEED = 2026
 
+# (uyarı türü, kaynak IP, başlangıçtan saniye)
+DetectedAlert = tuple[str, str | None, float]
+
+# DetectedAlert ve uyarı mesajı.
+ReplayedAlert = tuple[str, str | None, float, str]
+
 
 @dataclass
 class ScenarioResult:
@@ -33,9 +41,9 @@ class ScenarioResult:
     packet_count: int
     duration: float
     # (uyarı türü, kaynak, başlangıçtan saniye)
-    alerts: list = field(default_factory=list)
+    alerts: list[DetectedAlert] = field(default_factory=list)
 
-    def matching_alerts(self):
+    def matching_alerts(self) -> list[DetectedAlert]:
         expected = self.scenario.expected_alert
         source = self.scenario.expected_source
 
@@ -55,7 +63,7 @@ class ScenarioResult:
         return matches[0][2] if matches else None
 
     @property
-    def unexpected_alerts(self) -> list:
+    def unexpected_alerts(self) -> list[DetectedAlert]:
         """Saldırıda beklenmeyen, normal trafikte bütün uyarılar."""
 
         matches = self.matching_alerts()
@@ -80,7 +88,12 @@ def make_detector() -> ThreatDetector:
     return detector
 
 
-def replay_packets(packets, detector, start_time, strict=True):
+def replay_packets(
+    packets: Iterable[Any],
+    detector: ThreatDetector,
+    start_time: float,
+    strict: bool = True,
+) -> tuple[list[ReplayedAlert], int]:
     """
     Paketleri canlı yakalamadaki gibi sırayla işler.
 
@@ -89,7 +102,7 @@ def replay_packets(packets, detector, start_time, strict=True):
     """
 
     monitor = NetworkMonitor(detector=detector)
-    alerts = []
+    alerts: list[ReplayedAlert] = []
 
     for packet in packets:
         monitor.process_packet(packet)
@@ -120,7 +133,9 @@ def replay_packets(packets, detector, start_time, strict=True):
     return alerts, monitor.skipped_packets
 
 
-def run_scenario(scenario: Scenario, detector=None) -> ScenarioResult:
+def run_scenario(
+    scenario: Scenario, detector: ThreatDetector | None = None
+) -> ScenarioResult:
     """Senaryonun paketlerini sırayla işler ve uyarıları toplar."""
 
     packets = scenario.build(random.Random(SEED))
@@ -137,18 +152,20 @@ def run_scenario(scenario: Scenario, detector=None) -> ScenarioResult:
     return ScenarioResult(
         scenario=scenario,
         packet_count=len(packets),
-        duration=float(packets[-1].time - packets[0].time) if packets else 0.0,
+        duration=(float(packets[-1].time) - float(packets[0].time)) if packets else 0.0,
         alerts=[alert[:3] for alert in alerts],
     )
 
 
-def replay_pcap(path: Path, trusted_ips=()):
+def replay_pcap(
+    path: Path, trusted_ips: Iterable[str] = ()
+) -> tuple[int, list[ReplayedAlert], int]:
     """
     Bir PCAP dosyasını (ör. Wireshark kaydı) varsayılan
     eşiklerle oynatır. (paket sayısı, uyarılar, atlanan) döndürür.
     """
 
-    from scapy.all import PcapReader
+    from scapy.utils import PcapReader
 
     detector = make_detector()
     detector.trusted_ips = set(trusted_ips)
@@ -166,15 +183,15 @@ def replay_pcap(path: Path, trusted_ips=()):
     return len(packets), alerts, skipped
 
 
-def run_all(scenarios=SCENARIOS) -> list[ScenarioResult]:
+def run_all(scenarios: Iterable[Scenario] = SCENARIOS) -> list[ScenarioResult]:
     return [run_scenario(scenario) for scenario in scenarios]
 
 
-def describe_alerts(alerts) -> str:
+def describe_alerts(alerts: list[DetectedAlert]) -> str:
     if not alerts:
         return "—"
 
-    counts = {}
+    counts: dict[str, int] = {}
 
     for alert_type, source, _ in alerts:
         key = f"{alert_type} ({source})"
@@ -250,10 +267,10 @@ def build_report(results: list[ScenarioResult]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def write_pcaps(directory: Path, keys=None) -> None:
+def write_pcaps(directory: Path, keys: Collection[str] | None = None) -> None:
     """Senaryoları Wireshark ile açılabilecek PCAP dosyalarına yazar."""
 
-    from scapy.all import wrpcap
+    from scapy.utils import wrpcap
 
     directory.mkdir(parents=True, exist_ok=True)
 
@@ -263,7 +280,7 @@ def write_pcaps(directory: Path, keys=None) -> None:
             wrpcap(str(directory / f"{scenario.key}.pcap"), packets)
 
 
-def main(argv=None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
     parser.add_argument("--output", type=Path, help="write the Markdown report here")
     parser.add_argument(

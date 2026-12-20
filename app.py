@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from io import BytesIO
 from pathlib import Path
 from time import monotonic
+from typing import Any
 
 from flask import (
     Blueprint,
@@ -16,10 +17,12 @@ from flask import (
     request,
     send_file,
 )
+from flask.typing import ResponseReturnValue
 from flask_socketio import SocketIO
+from werkzeug.wrappers import Response
 
 from alert_manager import acknowledge_alerts, get_alerts_data, get_new_alert_count
-from capture_process import CaptureProcess
+from capture_process import CaptureProcess, Monitor
 from config import NetWatchConfig, __version__
 from database import (
     cleanup_old_records,
@@ -63,8 +66,8 @@ class NetWatchServices:
 
     config: NetWatchConfig
     # Aynı süreçte çalışan NetworkMonitor veya ayrı süreçteki
-    # yakalamayı yöneten CaptureProcess; arayüzleri aynıdır.
-    monitor: NetworkMonitor | CaptureProcess
+    # yakalamayı yöneten CaptureProcess; ikisi de Monitor arayüzünü sağlar.
+    monitor: Monitor
     detector: ThreatDetector
     socketio: SocketIO
     started_at: float = field(default_factory=monotonic)
@@ -94,7 +97,7 @@ def build_content_security_policy(port: int) -> str:
 
 def create_app(
     config: NetWatchConfig | None = None,
-    monitor: NetworkMonitor | CaptureProcess | None = None,
+    monitor: Monitor | None = None,
 ) -> Flask:
     """
     Bir NetWatch uygulaması oluşturur.
@@ -160,7 +163,7 @@ def get_services(app: Flask | None = None) -> NetWatchServices:
 
 
 @main.after_app_request
-def add_security_headers(response):
+def add_security_headers(response: Response) -> Response:
     """
     Tarayıcı yanıtlarına temel
     güvenlik başlıklarını ekler.
@@ -185,7 +188,7 @@ def add_security_headers(response):
 
 
 @main.app_url_defaults
-def add_static_file_version(endpoint, values):
+def add_static_file_version(endpoint: str, values: dict[str, Any]) -> None:
     """
     Statik dosya adreslerine dosyanın değişme zamanını ekler.
 
@@ -193,10 +196,12 @@ def add_static_file_version(endpoint, values):
     önbellekteki eski JavaScript veya CSS'i kullanmaz.
     """
 
-    if endpoint != "static" or "filename" not in values:
+    static_folder = current_app.static_folder
+
+    if endpoint != "static" or "filename" not in values or static_folder is None:
         return
 
-    file_path = Path(current_app.static_folder) / values["filename"]
+    file_path = Path(static_folder) / values["filename"]
 
     try:
         values["v"] = int(file_path.stat().st_mtime)
@@ -205,7 +210,7 @@ def add_static_file_version(endpoint, values):
         pass
 
 
-def require_local_json_request():
+def require_local_json_request() -> None:
     """
     Veriyi değiştiren istekleri yalnızca bu uygulamanın
     kendi sayfalarından kabul eder.
@@ -226,7 +231,7 @@ def require_local_json_request():
 
 
 @main.app_context_processor
-def add_new_alert_count():
+def add_new_alert_count() -> dict[str, int]:
     """Menüdeki uyarı sayısı için görülmemiş uyarıları sayar."""
 
     try:
@@ -238,7 +243,7 @@ def add_new_alert_count():
 
 
 @main.route("/")
-def home():
+def home() -> str:
     """Canlı ağ izleme sayfasını açar."""
 
     summary = get_services().monitor.get_summary()
@@ -247,7 +252,7 @@ def home():
 
 
 @main.route("/history")
-def history():
+def history() -> str:
     """Trafik geçmişi sayfasını açar."""
 
     history_data = get_history_data(minutes=60)
@@ -256,7 +261,7 @@ def history():
 
 
 @main.route("/api/history")
-def history_api():
+def history_api() -> Response:
     """Trafik geçmişini JSON olarak döndürür."""
 
     minutes = request.args.get("minutes", default=60)
@@ -265,14 +270,14 @@ def history_api():
 
 
 @main.route("/search")
-def packet_search_page():
+def packet_search_page() -> str:
     """Gelişmiş paket arama sayfasını açar."""
 
     return render_template("search.html")
 
 
 @main.route("/api/packets/search")
-def packet_search_api():
+def packet_search_api() -> Response:
     """
     Girilen filtrelere göre
     veritabanındaki paketleri arar.
@@ -292,14 +297,14 @@ def packet_search_api():
 
 
 @main.route("/devices")
-def devices_page():
+def devices_page() -> str:
     """Yerel ağ cihazları sayfasını açar."""
 
     return render_template("devices.html")
 
 
 @main.route("/api/devices")
-def devices_api():
+def devices_api() -> Response:
     """
     Yerel ağda tespit edilen cihazları
     JSON olarak döndürür.
@@ -309,14 +314,14 @@ def devices_api():
 
 
 @main.route("/domains")
-def domains_page():
+def domains_page() -> str:
     """Cihazların bağlandığı alan adları sayfasını açar."""
 
     return render_template("domains.html")
 
 
 @main.route("/api/domains")
-def domains_api():
+def domains_api() -> Response:
     """
     Cihazların bağlandığı alan adlarını
     filtrelere göre JSON olarak döndürür.
@@ -333,14 +338,14 @@ def domains_api():
 
 
 @main.route("/alerts")
-def alerts_page():
+def alerts_page() -> str:
     """Güvenlik uyarıları sayfasını açar."""
 
     return render_template("alerts.html")
 
 
 @main.route("/api/alerts")
-def alerts_api():
+def alerts_api() -> Response:
     """
     Güvenlik uyarılarını filtrelere göre
     JSON olarak döndürür.
@@ -359,7 +364,7 @@ def alerts_api():
 
 
 @main.post("/api/alerts/acknowledge")
-def acknowledge_alerts_api():
+def acknowledge_alerts_api() -> Response:
     """
     Seçilen uyarıları veya görülmemiş bütün
     uyarıları "görüldü" olarak işaretler.
@@ -378,21 +383,21 @@ def acknowledge_alerts_api():
 
 
 @main.route("/settings")
-def settings_page():
+def settings_page() -> str:
     """Tespit eşikleri ve saklama süresi ayarları sayfasını açar."""
 
     return render_template("settings.html")
 
 
 @main.route("/api/settings")
-def settings_api():
+def settings_api() -> Response:
     """Geçerli ayarları JSON olarak döndürür."""
 
     return jsonify(get_settings_data(get_services().detector))
 
 
 @main.post("/api/settings")
-def save_settings_api():
+def save_settings_api() -> ResponseReturnValue:
     """Ayarları doğrular, kaydeder ve hemen uygular."""
 
     require_local_json_request()
@@ -413,7 +418,7 @@ def save_settings_api():
 
 
 @main.post("/api/settings/reset")
-def reset_settings_api():
+def reset_settings_api() -> Response:
     """Kaydedilmiş ayarları siler ve varsayılanlara döner."""
 
     require_local_json_request()
@@ -430,14 +435,14 @@ def reset_settings_api():
 
 
 @main.route("/exports")
-def exports_page():
+def exports_page() -> str:
     """Dışa aktarma sayfasını açar."""
 
     return render_template("exports.html")
 
 
 @main.route("/api/exports/info")
-def exports_information_api():
+def exports_information_api() -> Response:
     """
     Dışa aktarılabilecek kayıt
     sayılarını JSON olarak döndürür.
@@ -454,7 +459,7 @@ def exports_information_api():
 
 
 @main.post("/api/data/cleanup")
-def cleanup_data_api():
+def cleanup_data_api() -> Response:
     """
     Belirlenen günden eski paket ve
     güvenlik uyarısı kayıtlarını temizler.
@@ -493,7 +498,7 @@ def cleanup_data_api():
 
 
 @main.route("/export/packets.csv")
-def export_packets_csv():
+def export_packets_csv() -> Response:
     """
     Kayıtlı paketleri CSV dosyası
     olarak indirir.
@@ -518,7 +523,7 @@ def export_packets_csv():
 
 
 @main.route("/export/alerts.csv")
-def export_alerts_csv():
+def export_alerts_csv() -> Response:
     """
     Güvenlik uyarılarını CSV
     dosyası olarak indirir.
@@ -535,7 +540,7 @@ def export_alerts_csv():
 
 
 @main.route("/export/capture.pcap")
-def export_capture_pcap():
+def export_capture_pcap() -> Response:
     """
     Bellekte tutulan ham paketleri
     PCAP dosyası olarak indirir.
@@ -557,7 +562,7 @@ def export_capture_pcap():
 
 
 @main.route("/api/health")
-def health_api():
+def health_api() -> Response:
     """
     Uygulamanın durumunu döndürür: paket yakalama, yakalama
     süreci ve veritabanı. Bir sorun varsa HTTP 503 döner;
@@ -651,7 +656,7 @@ def send_network_updates(app: Flask) -> None:
         services.socketio.sleep(1)
 
 
-def run_automatic_cleanup():
+def run_automatic_cleanup() -> dict[str, Any] | None:
     """
     Saklama süresinden eski kayıtları otomatik olarak
     temizler. Süre ayarlar sayfasından veya

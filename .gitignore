@@ -11,6 +11,9 @@ data/*.db-shm
 data/*.db-wal
 exports/*.pcap
 .coverage
+.coverage.*
+htmlcov/
+.mypy_cache/
 
 # Personal development notes
 GELISTIRMELER.md

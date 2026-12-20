@@ -1,5 +1,7 @@
 import ipaddress
 import os
+from collections.abc import Mapping
+from typing import Any
 
 from database import get_connection
 from detector import ThreatDetector
@@ -39,7 +41,7 @@ MAX_TRUSTED_IPS = 50
 KEY_PREFIX = "netwatch."
 
 
-def read_saved_settings():
+def read_saved_settings() -> dict[str, Any]:
     """Kaydedilmiş ayarları {ad: değer} olarak döndürür."""
 
     with get_connection() as connection:
@@ -65,7 +67,7 @@ def read_saved_settings():
     return saved
 
 
-def parse_trusted_ips(value):
+def parse_trusted_ips(value: Any) -> tuple[list[str], str | None]:
     """
     Güvenilir IP listesini doğrular. Liste veya virgül, boşluk
     ya da satırla ayrılmış metin kabul eder.
@@ -100,7 +102,7 @@ def parse_trusted_ips(value):
     return addresses, None
 
 
-def read_trusted_ips():
+def read_trusted_ips() -> list[str]:
     """Kaydedilmiş güvenilir IP adreslerini liste olarak döndürür."""
 
     with get_connection() as connection:
@@ -117,7 +119,7 @@ def read_trusted_ips():
     return [] if error else addresses
 
 
-def environment_retention_days():
+def environment_retention_days() -> int:
     """NETWATCH_RETENTION_DAYS değerini okur; geçersizse varsayılanı döndürür."""
 
     try:
@@ -129,7 +131,7 @@ def environment_retention_days():
     return max(RETENTION_LIMITS[0], min(days, RETENTION_LIMITS[1]))
 
 
-def get_retention_days():
+def get_retention_days() -> int:
     """
     Geçerli saklama süresini döndürür: önce ayarlar
     sayfasında kaydedilen, yoksa ortam değişkeni.
@@ -148,7 +150,7 @@ def get_retention_days():
     return environment_retention_days()
 
 
-def apply_saved_detector_settings(detector: ThreatDetector):
+def apply_saved_detector_settings(detector: ThreatDetector) -> None:
     """Kaydedilmiş eşikleri çalışan dedektöre uygular."""
 
     for name, value in read_saved_settings().items():
@@ -163,7 +165,7 @@ def apply_saved_detector_settings(detector: ThreatDetector):
     detector.trusted_ips = set(read_trusted_ips())
 
 
-def describe_source(name, saved):
+def describe_source(name: str, saved: Mapping[str, Any]) -> str:
     """Değerin nereden geldiğini döndürür."""
 
     if name in saved:
@@ -175,7 +177,7 @@ def describe_source(name, saved):
     return "default"
 
 
-def get_settings_data(detector: ThreatDetector):
+def get_settings_data(detector: ThreatDetector) -> dict[str, Any]:
     """Ayarlar sayfası için alanları ve geçerli değerleri döndürür."""
 
     saved = read_saved_settings()
@@ -217,7 +219,7 @@ def get_settings_data(detector: ThreatDetector):
     }
 
 
-def ip_sort_key(value):
+def ip_sort_key(value: str) -> tuple[int, int]:
     """IP adreslerini sayısal sıraya göre dizer (IPv4 önce)."""
 
     address = ipaddress.ip_address(value)
@@ -225,7 +227,7 @@ def ip_sort_key(value):
     return (address.version, int(address))
 
 
-def validate_settings(values):
+def validate_settings(values: Any) -> tuple[dict[str, Any], dict[str, str]]:
     """
     Gelen ayarları doğrular. (temiz değerler, hatalar)
     döndürür; bilinmeyen ayarlar yok sayılmaz, hata sayılır.
@@ -234,8 +236,8 @@ def validate_settings(values):
     limits = {name: rule[:2] for name, rule in DETECTOR_SETTINGS.items()}
     limits[RETENTION_SETTING] = RETENTION_LIMITS
 
-    clean = {}
-    errors = {}
+    clean: dict[str, Any] = {}
+    errors: dict[str, str] = {}
 
     if not isinstance(values, dict):
         return clean, {"_": "Settings must be a JSON object."}
@@ -278,7 +280,7 @@ def validate_settings(values):
     return clean, errors
 
 
-def save_settings(values, detector: ThreatDetector):
+def save_settings(values: Any, detector: ThreatDetector) -> dict[str, Any]:
     """
     Ayarları doğrular, kaydeder ve dedektöre hemen uygular.
     Hata varsa hiçbir ayar kaydedilmez.
@@ -313,7 +315,7 @@ def save_settings(values, detector: ThreatDetector):
     return {"saved": True, "errors": {}}
 
 
-def format_setting_value(value):
+def format_setting_value(value: object) -> str:
     """Ayar değerini veritabanında saklanacak metne çevirir."""
 
     if isinstance(value, list):
@@ -322,7 +324,7 @@ def format_setting_value(value):
     return str(value)
 
 
-def reset_settings(detector: ThreatDetector):
+def reset_settings(detector: ThreatDetector) -> None:
     """Kaydedilmiş bütün ayarları siler ve varsayılanlara döner."""
 
     with get_connection() as connection:

@@ -1,16 +1,25 @@
 import re
 import socket
 from functools import lru_cache
+from typing import Any
 
 try:
-    from scapy.all import DNS, UDP, conf
+    # scapy.all bütün protokol katmanlarını yükler (paketlerin tam
+    # çözümlenmesi için); sınıflar tanımlandıkları modüllerden alınır.
+    import scapy.all  # noqa: F401
+    from scapy.config import conf
     from scapy.layers.dhcp import BOOTP, DHCP
+    from scapy.layers.dns import DNS
+    from scapy.layers.inet import UDP
 
     SCAPY_AVAILABLE = True
 
 except Exception:
     SCAPY_AVAILABLE = False
 
+
+# (IP adresi, cihaz adı, kaynak, MAC adresi)
+HostnameRecord = tuple[str, str, str, str | None]
 
 DHCP_CLIENT_PORT = 68
 DHCP_SERVER_PORT = 67
@@ -25,7 +34,7 @@ UNSAFE_HOSTNAME_CHARACTERS = re.compile(r"[^A-Za-z0-9 ._'()-]")
 MAX_HOSTNAME_LENGTH = 63
 
 
-def normalize_mac_text(mac_address):
+def normalize_mac_text(mac_address: Any) -> str | None:
     """MAC adresini AA:BB:CC:DD:EE:FF biçimine getirir."""
 
     if not mac_address:
@@ -39,7 +48,7 @@ def normalize_mac_text(mac_address):
     return clean_mac
 
 
-def is_randomized_mac(mac_address):
+def is_randomized_mac(mac_address: Any) -> bool:
     """
     MAC adresinin yerel olarak atanmış (rastgele) olup
     olmadığını kontrol eder.
@@ -64,7 +73,7 @@ def is_randomized_mac(mac_address):
 
 
 @lru_cache(maxsize=4096)
-def get_mac_vendor(mac_address):
+def get_mac_vendor(mac_address: Any) -> str | None:
     """
     MAC adresinin ilk baytlarından (OUI) cihaz
     üreticisini bulur. Bulamazsa None döndürür.
@@ -91,7 +100,7 @@ def get_mac_vendor(mac_address):
     return str(vendor)
 
 
-def describe_vendor(mac_address):
+def describe_vendor(mac_address: Any) -> str | None:
     """
     Arayüzde gösterilecek üretici bilgisini döndürür.
     """
@@ -107,7 +116,7 @@ def describe_vendor(mac_address):
     return None
 
 
-def normalize_hostname(value):
+def normalize_hostname(value: Any) -> str | None:
     """
     Cihaz adını temizler. Geçersizse None döndürür.
 
@@ -133,7 +142,7 @@ def normalize_hostname(value):
     return hostname[:MAX_HOSTNAME_LENGTH]
 
 
-def extract_dhcp_hostname(packet):
+def extract_dhcp_hostname(packet: Any) -> list[HostnameRecord]:
     """
     Cihazın ağa bağlanırken DHCP isteğinde gönderdiği
     adı okur. (ip, ad, kaynak, mac) listesi döndürür.
@@ -175,7 +184,7 @@ def extract_dhcp_hostname(packet):
     return [(ip_value, hostname, "DHCP", mac_address)]
 
 
-def extract_mdns_hostnames(packet):
+def extract_mdns_hostnames(packet: Any) -> list[HostnameRecord]:
     """
     mDNS (Bonjour) duyurularındaki cihaz adlarını okur.
 
@@ -205,7 +214,7 @@ def extract_mdns_hostnames(packet):
 
         records.extend(section)
 
-    hostnames = []
+    hostnames: list[HostnameRecord] = []
 
     for record in records:
         if getattr(record, "type", None) != DNS_TYPE_A:
@@ -228,7 +237,7 @@ def extract_mdns_hostnames(packet):
     return hostnames
 
 
-def extract_hostnames(packet):
+def extract_hostnames(packet: Any) -> list[HostnameRecord]:
     """
     Paketteki cihaz adı duyurularını döndürür.
 
@@ -242,7 +251,7 @@ def extract_hostnames(packet):
 
 
 @lru_cache(maxsize=1)
-def get_this_computer():
+def get_this_computer() -> dict[str, Any]:
     """
     NetWatch'ın çalıştığı bilgisayarın adını ve
     IPv4 adreslerini döndürür.
@@ -269,7 +278,7 @@ def get_this_computer():
     # gönderebilir. fe80::1%12 -> fe80::1
     try:
         for address_info in socket.getaddrinfo(hostname, None, socket.AF_INET6):
-            addresses.add(address_info[4][0].split("%")[0].lower())
+            addresses.add(str(address_info[4][0]).split("%")[0].lower())
 
     except OSError:
         pass

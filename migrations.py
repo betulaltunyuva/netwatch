@@ -131,11 +131,11 @@ SCHEMA_V1 = [
 ]
 
 
-def table_columns(connection, table):
+def table_columns(connection: sqlite3.Connection, table: str) -> set[str]:
     return {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
 
 
-def create_schema_v1(connection):
+def create_schema_v1(connection: sqlite3.Connection) -> None:
     """
     Yeni veritabanında 1.0 şemasını oluşturur.
 
@@ -175,7 +175,7 @@ def create_schema_v1(connection):
 # --- 2: görülmemiş uyarılar --------------------------------------------
 
 
-def index_unseen_alerts(connection):
+def index_unseen_alerts(connection: sqlite3.Connection) -> None:
     """
     Menüdeki görülmemiş uyarı sayısı her sayfada hesaplanır.
     Kısmi indeks yalnızca görülmemiş uyarıları içerir; sayım
@@ -198,11 +198,11 @@ MIGRATIONS = [
 SCHEMA_VERSION = MIGRATIONS[-1].version
 
 
-def get_schema_version(connection) -> int:
+def get_schema_version(connection: sqlite3.Connection) -> int:
     return connection.execute("PRAGMA user_version").fetchone()[0]
 
 
-def has_user_tables(connection) -> bool:
+def has_user_tables(connection: sqlite3.Connection) -> bool:
     return (
         connection.execute(
             "SELECT 1 FROM sqlite_master "
@@ -212,7 +212,9 @@ def has_user_tables(connection) -> bool:
     )
 
 
-def backup_database(connection, database_path: Path, version: int) -> Path:
+def backup_database(
+    connection: sqlite3.Connection, database_path: Path, version: int
+) -> Path:
     """
     Veritabanının tutarlı bir kopyasını alır (SQLite backup API)
     ve en yeni MAX_BACKUPS yedeği saklar.
@@ -244,7 +246,11 @@ def backup_database(connection, database_path: Path, version: int) -> Path:
     return backup_path
 
 
-def migrate(connection, database_path: Path, migrations=None) -> MigrationResult:
+def migrate(
+    connection: sqlite3.Connection,
+    database_path: Path,
+    migrations: list[Migration] | None = None,
+) -> MigrationResult:
     """
     Eksik geçiş adımlarını sırayla uygular.
 

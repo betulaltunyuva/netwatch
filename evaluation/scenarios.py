@@ -18,7 +18,11 @@ import random
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from scapy.all import ARP, DNS, DNSQR, ICMP, IP, TCP, UDP, Ether, Raw
+import scapy.all  # noqa: F401  (bütün katmanları yükler)
+from scapy.layers.dns import DNS, DNSQR
+from scapy.layers.inet import ICMP, IP, TCP, UDP
+from scapy.layers.l2 import ARP, Ether
+from scapy.packet import Packet, Raw
 
 # Senaryoların başlangıç zamanı (Unix zamanı).
 START_TIME = 1_800_000_000.0
@@ -65,9 +69,9 @@ class Scenario:
     # Saldırı senaryosunda beklenen uyarı türü ve kaynağı.
     expected_alert: str | None
     expected_source: str | None
-    build: Callable[[random.Random], list]
+    build: Callable[[random.Random], list[Packet]]
     # Ayarlar sayfasında güvenilir olarak işaretlenmiş cihazlar.
-    trusted_ips: tuple = ()
+    trusted_ips: tuple[str, ...] = ()
 
 
 # Bilinen yerel cihazların MAC adresleri. İnternete giden
@@ -85,7 +89,7 @@ KNOWN_MACS = {
 BROADCAST_MAC = "ff:ff:ff:ff:ff:ff"
 
 
-def destination_mac(dst_ip):
+def destination_mac(dst_ip: str) -> str:
     """
     Hedef MAC adresini açıkça belirler.
 
@@ -100,11 +104,11 @@ def destination_mac(dst_ip):
     return KNOWN_MACS.get(dst_ip, ROUTER_MAC)
 
 
-def frame(src_mac, dst_ip):
+def frame(src_mac: str, dst_ip: str) -> Packet:
     return Ether(src=src_mac, dst=destination_mac(dst_ip))
 
 
-def stamp(packet, offset):
+def stamp(packet: Packet, offset: float) -> Packet:
     """
     Paketi yakalanmış bir paket gibi ham baytlardan yeniden
     okur ve başlangıçtan itibaren saniye cinsinden zaman verir.
@@ -115,7 +119,16 @@ def stamp(packet, offset):
     return captured
 
 
-def tcp(src_mac, src_ip, dst_ip, sport, dport, flags, offset, payload=b""):
+def tcp(
+    src_mac: str,
+    src_ip: str,
+    dst_ip: str,
+    sport: int,
+    dport: int,
+    flags: str,
+    offset: float,
+    payload: bytes = b"",
+) -> Packet:
     packet = frame(src_mac, dst_ip) / IP(src=src_ip, dst=dst_ip)
     packet = packet / TCP(sport=sport, dport=dport, flags=flags)
 
@@ -125,21 +138,33 @@ def tcp(src_mac, src_ip, dst_ip, sport, dport, flags, offset, payload=b""):
     return stamp(packet, offset)
 
 
-def udp(src_mac, src_ip, dst_ip, sport, dport, offset, payload=b"x"):
+def udp(
+    src_mac: str,
+    src_ip: str,
+    dst_ip: str,
+    sport: int,
+    dport: int,
+    offset: float,
+    payload: bytes = b"x",
+) -> Packet:
     packet = frame(src_mac, dst_ip) / IP(src=src_ip, dst=dst_ip)
     packet = packet / UDP(sport=sport, dport=dport) / Raw(payload)
 
     return stamp(packet, offset)
 
 
-def dns_query(src_mac, src_ip, dst_ip, name, offset, sport):
+def dns_query(
+    src_mac: str, src_ip: str, dst_ip: str, name: str, offset: float, sport: int
+) -> Packet:
     packet = frame(src_mac, dst_ip) / IP(src=src_ip, dst=dst_ip)
     packet = packet / UDP(sport=sport, dport=53) / DNS(rd=1, qd=DNSQR(qname=name))
 
     return stamp(packet, offset)
 
 
-def dns_answer(src_mac, src_ip, dst_ip, name, offset, dport):
+def dns_answer(
+    src_mac: str, src_ip: str, dst_ip: str, name: str, offset: float, dport: int
+) -> Packet:
     packet = frame(src_mac, dst_ip) / IP(src=src_ip, dst=dst_ip)
     packet = packet / UDP(sport=53, dport=dport)
     packet = packet / DNS(qr=1, rd=1, ra=1, qd=DNSQR(qname=name))
@@ -147,13 +172,15 @@ def dns_answer(src_mac, src_ip, dst_ip, name, offset, dport):
     return stamp(packet, offset)
 
 
-def icmp(src_mac, src_ip, dst_ip, icmp_type, offset):
+def icmp(
+    src_mac: str, src_ip: str, dst_ip: str, icmp_type: int, offset: float
+) -> Packet:
     packet = frame(src_mac, dst_ip) / IP(src=src_ip, dst=dst_ip) / ICMP(type=icmp_type)
 
     return stamp(packet, offset)
 
 
-def arp_reply(ip_value, mac_address, offset):
+def arp_reply(ip_value: str, mac_address: str, offset: float) -> Packet:
     packet = Ether(src=mac_address, dst="ff:ff:ff:ff:ff:ff") / ARP(
         op=2, psrc=ip_value, hwsrc=mac_address
     )
@@ -161,7 +188,7 @@ def arp_reply(ip_value, mac_address, offset):
     return stamp(packet, offset)
 
 
-def scan_ports(rng, count):
+def scan_ports(rng: random.Random, count: int) -> list[int]:
     """nmap'in sırasına benzer: önce sık portlar, sonra karışık 1-1024."""
 
     remaining = [port for port in range(1, 1025) if port not in COMMON_TCP_PORTS]
@@ -173,7 +200,7 @@ def scan_ports(rng, count):
 # --- Saldırılar ---------------------------------------------------------
 
 
-def tcp_syn_scan(rng, count, interval):
+def tcp_syn_scan(rng: random.Random, count: int, interval: float) -> list[Packet]:
     """Kurban SYN/ACK (açık) veya RST (kapalı) ile cevap verir."""
 
     packets = []
@@ -203,22 +230,22 @@ def tcp_syn_scan(rng, count, interval):
     return packets
 
 
-def build_nmap_default_scan(rng):
+def build_nmap_default_scan(rng: random.Random) -> list[Packet]:
     # -sS -T3: yerel ağda saniyede yüzlerce deneme.
     return tcp_syn_scan(rng, count=1000, interval=0.002)
 
 
-def build_nmap_polite_scan(rng):
+def build_nmap_polite_scan(rng: random.Random) -> list[Packet]:
     # -T2: denemeler arasında 0.4 saniye.
     return tcp_syn_scan(rng, count=200, interval=0.4)
 
 
-def build_nmap_sneaky_scan(rng):
+def build_nmap_sneaky_scan(rng: random.Random) -> list[Packet]:
     # -T1: denemeler arasında 15 saniye.
     return tcp_syn_scan(rng, count=60, interval=15)
 
 
-def build_nmap_udp_scan(rng):
+def build_nmap_udp_scan(rng: random.Random) -> list[Packet]:
     # -sU: kapalı portlar ICMP "port unreachable" ile cevaplanır;
     # Linux bu cevapları saniyede bir ile sınırlar.
     packets = []
@@ -235,7 +262,7 @@ def build_nmap_udp_scan(rng):
     return packets
 
 
-def build_syn_flood(rng):
+def build_syn_flood(rng: random.Random) -> list[Packet]:
     # hping3 -S --flood -p 80: tek kaynaktan çok hızlı SYN.
     return [
         tcp(
@@ -251,7 +278,7 @@ def build_syn_flood(rng):
     ]
 
 
-def build_spoofed_syn_flood(rng):
+def build_spoofed_syn_flood(rng: random.Random) -> list[Packet]:
     # hping3 -S --flood --rand-source: her paket farklı sahte kaynaktan.
     packets = []
 
@@ -275,7 +302,7 @@ def build_spoofed_syn_flood(rng):
     return packets
 
 
-def build_ping_flood(rng):
+def build_ping_flood(rng: random.Random) -> list[Packet]:
     # ping -f: kurban her isteğe cevap verir.
     packets = []
 
@@ -287,7 +314,7 @@ def build_ping_flood(rng):
     return packets
 
 
-def build_arp_spoofing(rng):
+def build_arp_spoofing(rng: random.Random) -> list[Packet]:
     # arpspoof: saldırgan modemin IP'sini kendi MAC adresiyle
     # iki saniyede bir duyurur; modem de ara sıra cevap verir.
     packets = [arp_reply(ROUTER_IP, ROUTER_MAC, 0)]
@@ -300,7 +327,7 @@ def build_arp_spoofing(rng):
     return sorted(packets, key=lambda packet: packet.time)
 
 
-def build_dns_tunnel(rng):
+def build_dns_tunnel(rng: random.Random) -> list[Packet]:
     # iodine benzeri: veri, uzun rastgele alt alan adlarıyla
     # saniyede 50 sorgu olarak dışarı taşınır.
     packets = []
@@ -323,7 +350,7 @@ def build_dns_tunnel(rng):
 # --- Normal trafik ------------------------------------------------------
 
 
-def build_web_browsing(rng):
+def build_web_browsing(rng: random.Random) -> list[Packet]:
     # 12 sitenin açılması: her site için DNS, birkaç HTTPS
     # bağlantısı ve veri paketleri.
     packets = []
@@ -365,7 +392,7 @@ def build_web_browsing(rng):
     return sorted(packets, key=lambda packet: packet.time)
 
 
-def build_quic_video(rng):
+def build_quic_video(rng: random.Random) -> list[Packet]:
     # QUIC (HTTP/3) video: UDP 443 üzerinden yoğun akış.
     packets = []
     server = "198.51.100.40"
@@ -383,7 +410,7 @@ def build_quic_video(rng):
     return packets
 
 
-def build_windows_startup(rng):
+def build_windows_startup(rng: random.Random) -> list[Packet]:
     # Ağa katılan bir Windows bilgisayarın ilk saniyeleri:
     # DHCP, DNS, NTP, NetBIOS, SSDP, mDNS, LLMNR ve SMB.
     packets = [
@@ -414,7 +441,7 @@ def build_windows_startup(rng):
     return sorted(packets, key=lambda packet: packet.time)
 
 
-def build_pihole_peak(rng):
+def build_pihole_peak(rng: random.Random) -> list[Packet]:
     # Evdeki bütün cihazların sorgularını ileten bir DNS filtresi
     # (Pi-hole) yoğun bir akşam saatinde: saniyede 15 sorgu.
     packets = []
@@ -431,7 +458,7 @@ def build_pihole_peak(rng):
     return packets
 
 
-def build_bittorrent(rng):
+def build_bittorrent(rng: random.Random) -> list[Packet]:
     # Torrent istemcisi: 10 saniyede 40 farklı eşe, her biri
     # kendi rastgele portunda TCP bağlantısı açar.
     packets = []
@@ -447,7 +474,7 @@ def build_bittorrent(rng):
     return packets
 
 
-def build_uptime_monitor(rng):
+def build_uptime_monitor(rng: random.Random) -> list[Packet]:
     # Modemi saniyede bir pingleyen izleme aracı.
     packets = []
 
@@ -458,7 +485,7 @@ def build_uptime_monitor(rng):
     return packets
 
 
-def build_dhcp_address_reuse(rng):
+def build_dhcp_address_reuse(rng: random.Random) -> list[Packet]:
     # Telefon ağdan ayrılır; 20 dakika sonra aynı IP başka
     # bir cihaza verilir.
     return [
@@ -468,7 +495,7 @@ def build_dhcp_address_reuse(rng):
     ]
 
 
-def build_speed_test(rng):
+def build_speed_test(rng: random.Random) -> list[Packet]:
     # Hız testi: 2 saniyede 32 paralel bağlantı ve yoğun veri.
     packets = []
     server = "198.51.100.77"

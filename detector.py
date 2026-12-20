@@ -1,11 +1,17 @@
 import os
 from collections import defaultdict, deque
+from collections.abc import Callable
 from datetime import datetime
 from time import time
+from typing import Any
 
 from logger import get_logger
 
 logger = get_logger(__name__)
+
+
+# Bir güvenlik uyarısı: alert_type, severity, message, source_ip.
+Alert = dict[str, Any]
 
 
 class ThreatDetector:
@@ -71,48 +77,56 @@ class ThreatDetector:
         "ARP_SPOOF_WINDOW",
     )
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.load_settings_from_environment()
 
         # (kaynak IP, hedef IP) çiftinin denediği TCP portları.
         # Hedef ayrı tutulur; birçok farklı sunucuya bağlanan
         # bir program (ör. torrent) tarama sayılmaz.
-        self.port_attempts = defaultdict(deque)
+        self.port_attempts: defaultdict[
+            tuple[str, str | None], deque[tuple[float, int]]
+        ] = defaultdict(deque)
 
         # (kaynak IP, hedef IP, hedef port) için SYN zamanları.
         # Port ayrı tutulur; birçok portu deneyen bir tarama
         # aynı zamanda flood sayılmaz.
-        self.syn_packets = defaultdict(deque)
+        self.syn_packets: defaultdict[
+            tuple[str, str | None, int | None], deque[float]
+        ] = defaultdict(deque)
 
         # (hedef IP, hedef port) için (zaman, kaynak IP).
         # Her paketi farklı sahte adresten gelen flood'u bulur.
-        self.syn_targets = defaultdict(deque)
+        self.syn_targets: defaultdict[
+            tuple[str | None, int | None], deque[tuple[float, str]]
+        ] = defaultdict(deque)
 
         # Kaynak IP adreslerinin gönderdiği
         # ICMP paketlerinin zamanlarını tutar.
-        self.icmp_packets = defaultdict(deque)
+        self.icmp_packets: defaultdict[str, deque[float]] = defaultdict(deque)
 
         # Kaynak IP adreslerinin gönderdiği
         # DNS paketlerinin zamanlarını tutar.
-        self.dns_packets = defaultdict(deque)
+        self.dns_packets: defaultdict[str, deque[float]] = defaultdict(deque)
 
         # (kaynak IP, hedef IP) çiftinin denediği UDP portları.
-        self.udp_attempts = defaultdict(deque)
+        self.udp_attempts: defaultdict[
+            tuple[str, str | None], deque[tuple[float, int]]
+        ] = defaultdict(deque)
 
         # En son oluşturulan uyarıların zamanlarını tutar.
-        self.last_alert_times = {}
+        self.last_alert_times: dict[tuple[str, str | None], float] = {}
 
         # Güvenilir cihazlar: trafik miktarına veya taramaya
         # dayalı kurallar bu adresler için uyarı üretmez.
         # ARP spoofing kontrolü bunlar için de yapılır.
-        self.trusted_ips = set()
+        self.trusted_ips: set[str] = set()
 
         # IP adresi -> (MAC adresi, son görülme zamanı)
-        self.arp_table = {}
+        self.arp_table: dict[str, tuple[str, float]] = {}
 
         self.last_state_cleanup = time()
 
-    def get_settings(self):
+    def get_settings(self) -> dict[str, Any]:
         """
         Değiştirilebilir eşikleri ve güvenilir cihazları döndürür.
         Ayrı süreçteki dedektöre göndermek için kullanılır.
@@ -123,7 +137,7 @@ class ThreatDetector:
 
         return settings
 
-    def reset_settings(self):
+    def reset_settings(self) -> None:
         """
         Eşikleri varsayılan değerlere, ardından varsa
         ortam değişkenlerindeki değerlere döndürür.
@@ -134,7 +148,7 @@ class ThreatDetector:
 
         self.load_settings_from_environment()
 
-    def load_settings_from_environment(self):
+    def load_settings_from_environment(self) -> None:
         """
         NETWATCH_<AYAR_ADI> ortam değişkenlerinde
         verilen pozitif tam sayıları eşik olarak kullanır.
@@ -162,7 +176,7 @@ class ThreatDetector:
 
             setattr(self, setting_name, value)
 
-    def cleanup_inactive_sources(self, current_time):
+    def cleanup_inactive_sources(self, current_time: float) -> None:
         """
         Zaman penceresi dolmuş IP adreslerini
         bellekten siler.
@@ -172,7 +186,11 @@ class ThreatDetector:
         bellek kullanımı sürekli artar.
         """
 
-        tracked_events = (
+        # Her sözlük farklı anahtar ve olay tipi tutar; burada yalnızca
+        # son olayın zamanına bakılır.
+        tracked_events: tuple[
+            tuple[dict[Any, deque[Any]], float, Callable[[Any], float]], ...
+        ] = (
             (self.port_attempts, self.PORT_SCAN_WINDOW, lambda event: event[0]),
             (self.syn_packets, self.SYN_FLOOD_WINDOW, lambda event: event),
             (self.syn_targets, self.SYN_FLOOD_WINDOW, lambda event: event[0]),
@@ -213,7 +231,9 @@ class ThreatDetector:
 
         self.last_state_cleanup = current_time
 
-    def remove_old_times(self, event_queue, current_time, window):
+    def remove_old_times(
+        self, event_queue: deque[float], current_time: float, window: float
+    ) -> None:
         """
         Belirlenen zaman aralığının dışında kalan
         eski olayları listeden siler.
@@ -224,7 +244,9 @@ class ThreatDetector:
         while event_queue and event_queue[0] < minimum_time:
             event_queue.popleft()
 
-    def remove_old_port_attempts(self, event_queue, current_time, window):
+    def remove_old_port_attempts(
+        self, event_queue: deque[tuple[float, Any]], current_time: float, window: float
+    ) -> None:
         """
         Eski port bağlantı denemelerini listeden siler.
         """
@@ -234,7 +256,9 @@ class ThreatDetector:
         while event_queue and event_queue[0][0] < minimum_time:
             event_queue.popleft()
 
-    def can_create_alert(self, alert_type, source_ip, current_time):
+    def can_create_alert(
+        self, alert_type: str, source_ip: str | None, current_time: float
+    ) -> bool:
         """
         Aynı uyarının çok kısa sürede tekrar tekrar
         oluşturulmasını engeller.
@@ -254,7 +278,9 @@ class ThreatDetector:
 
         return True
 
-    def create_alert(self, alert_type, severity, message, source_ip):
+    def create_alert(
+        self, alert_type: str, severity: str, message: str, source_ip: str | None
+    ) -> Alert:
         """
         Standart uyarı sözlüğü oluşturur.
         """
@@ -268,8 +294,13 @@ class ThreatDetector:
         }
 
     def detect_port_scan(
-        self, source_ip, destination_port, tcp_flags, current_time, destination_ip=None
-    ):
+        self,
+        source_ip: str,
+        destination_port: int | None,
+        tcp_flags: str,
+        current_time: float,
+        destination_ip: str | None = None,
+    ) -> Alert | None:
         """
         Bir IP adresinin kısa sürede aynı cihazın çok sayıda
         farklı portuna SYN paketi gönderip göndermediğini kontrol eder.
@@ -312,12 +343,12 @@ class ThreatDetector:
 
     def detect_syn_flood(
         self,
-        source_ip,
-        tcp_flags,
-        current_time,
-        destination_ip=None,
-        destination_port=None,
-    ):
+        source_ip: str,
+        tcp_flags: str,
+        current_time: float,
+        destination_ip: str | None = None,
+        destination_port: int | None = None,
+    ) -> Alert | None:
         """
         Bir IP adresinden aynı servise kısa sürede çok fazla
         SYN paketi gelip gelmediğini kontrol eder.
@@ -353,8 +384,13 @@ class ThreatDetector:
         return None
 
     def detect_spoofed_syn_flood(
-        self, source_ip, tcp_flags, current_time, destination_ip, destination_port
-    ):
+        self,
+        source_ip: str,
+        tcp_flags: str,
+        current_time: float,
+        destination_ip: str | None,
+        destination_port: int | None,
+    ) -> Alert | None:
         """
         Aynı servise kısa sürede çok sayıda farklı adresten
         SYN paketi gelip gelmediğini kontrol eder.
@@ -402,7 +438,9 @@ class ThreatDetector:
             source_ip=None,
         )
 
-    def detect_icmp_flood(self, source_ip, current_time, icmp_response=False):
+    def detect_icmp_flood(
+        self, source_ip: str, current_time: float, icmp_response: bool = False
+    ) -> Alert | None:
         """
         Bir IP adresinden kısa sürede çok fazla
         ICMP paketi gelip gelmediğini kontrol eder.
@@ -438,7 +476,9 @@ class ThreatDetector:
 
         return None
 
-    def detect_dns_traffic(self, source_ip, destination_port, current_time):
+    def detect_dns_traffic(
+        self, source_ip: str, destination_port: int | None, current_time: float
+    ) -> Alert | None:
         """
         Bir IP adresinin kısa sürede çok fazla
         DNS paketi gönderip göndermediğini kontrol eder.
@@ -471,8 +511,12 @@ class ThreatDetector:
         return None
 
     def detect_udp_scan(
-        self, source_ip, destination_ip, destination_port, current_time
-    ):
+        self,
+        source_ip: str,
+        destination_ip: str | None,
+        destination_port: int | None,
+        current_time: float,
+    ) -> Alert | None:
         """
         Bir IP adresinin aynı cihazın çok sayıda farklı
         UDP servis portuna paket gönderip göndermediğini
@@ -512,7 +556,9 @@ class ThreatDetector:
             source_ip=source_ip,
         )
 
-    def analyze_arp_reply(self, ip_value, mac_address, current_time=None):
+    def analyze_arp_reply(
+        self, ip_value: str, mac_address: str, current_time: float | None = None
+    ) -> Alert | None:
         """
         ARP yanıtındaki IP-MAC eşleşmesini kontrol eder.
 
@@ -560,14 +606,14 @@ class ThreatDetector:
 
     def analyze_packet(
         self,
-        source_ip,
-        protocol,
-        destination_port=None,
-        tcp_flags="",
-        destination_ip=None,
-        current_time=None,
-        icmp_response=False,
-    ):
+        source_ip: str,
+        protocol: str,
+        destination_port: int | None = None,
+        tcp_flags: str = "",
+        destination_ip: str | None = None,
+        current_time: float | None = None,
+        icmp_response: bool = False,
+    ) -> list[Alert]:
         """
         Bir paketi bütün saldırı kurallarına göre analiz eder.
 
@@ -579,7 +625,7 @@ class ThreatDetector:
         if current_time is None:
             current_time = time()
 
-        detected_alerts = []
+        detected_alerts: list[Alert] = []
 
         if current_time - self.last_state_cleanup >= self.STATE_CLEANUP_INTERVAL:
             self.cleanup_inactive_sources(current_time)
@@ -644,7 +690,9 @@ class ThreatDetector:
         return detected_alerts
 
 
-def describe_target(destination_ip, destination_port=None):
+def describe_target(
+    destination_ip: str | None, destination_port: int | None = None
+) -> str:
     """Uyarı mesajı için "on 10.0.0.5:80 " gibi bir metin döndürür."""
 
     if destination_ip is None:

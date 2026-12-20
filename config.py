@@ -1,7 +1,9 @@
 import os
 import secrets
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 # NetWatch sürümü. pyproject.toml ve CHANGELOG.md ile aynı
 # olmalıdır; tests/test_release.py bunu kontrol eder.
@@ -62,7 +64,9 @@ class NetWatchConfig:
         return [f"http://127.0.0.1:{self.port}", f"http://localhost:{self.port}"]
 
     @classmethod
-    def from_environment(cls, environ=None) -> "NetWatchConfig":
+    def from_environment(
+        cls, environ: Mapping[str, str] | None = None
+    ) -> "NetWatchConfig":
         """NETWATCH_* ortam değişkenlerinden ayar nesnesi oluşturur."""
 
         environ = os.environ if environ is None else environ
@@ -70,7 +74,7 @@ class NetWatchConfig:
         data_dir = environ.get("NETWATCH_DATA_DIR", "").strip()
         log_dir = environ.get("NETWATCH_LOG_DIR", "").strip()
 
-        values = {
+        values: dict[str, Any] = {
             "data_dir": Path(data_dir) if data_dir else BASE_DIR / "data",
             "log_dir": Path(log_dir) if log_dir else BASE_DIR / "logs",
             "port": read_port(environ.get("NETWATCH_PORT")),

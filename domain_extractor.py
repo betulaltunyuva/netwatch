@@ -1,9 +1,16 @@
 import re
 from collections import OrderedDict
+from collections.abc import Hashable
 from time import monotonic
+from typing import Any
 
 try:
-    from scapy.all import DNS, TCP, UDP, Raw
+    # scapy.all bütün protokol katmanlarını yükler (paketlerin tam
+    # çözümlenmesi için); sınıflar tanımlandıkları modüllerden alınır.
+    import scapy.all  # noqa: F401
+    from scapy.layers.dns import DNS
+    from scapy.layers.inet import TCP, UDP
+    from scapy.packet import Raw
 
     SCAPY_AVAILABLE = True
 
@@ -47,7 +54,7 @@ TLS_SERVER_NAME_EXTENSION = 0x0000
 MAX_TLS_RECORD_SIZE = 16384 + 5
 
 
-def normalize_domain(value):
+def normalize_domain(value: Any) -> str | None:
     """
     Alan adını küçük harfe çevirir ve doğrular.
 
@@ -80,7 +87,7 @@ def normalize_domain(value):
     return domain
 
 
-def read_number(data, position, size):
+def read_number(data: bytes, position: int, size: int) -> int:
     """
     Verinin belirtilen konumundan büyük uçlu (big-endian)
     bir sayı okur. Veri yetersizse ValueError verir.
@@ -94,7 +101,7 @@ def read_number(data, position, size):
     return int.from_bytes(data[position:end], "big")
 
 
-def get_client_hello_length(data):
+def get_client_hello_length(data: bytes) -> int | None:
     """
     Veri bir TLS ClientHello kaydıyla başlıyorsa kaydın
     toplam uzunluğunu, başlamıyorsa None döndürür.
@@ -113,7 +120,7 @@ def get_client_hello_length(data):
     return 5 + read_number(data, 3, 2)
 
 
-def extract_tls_sni(data):
+def extract_tls_sni(data: bytes) -> str | None:
     """
     TLS ClientHello mesajındaki Server Name Indication
     (SNI) alanından bağlanılan sitenin adını okur.
@@ -168,7 +175,7 @@ def extract_tls_sni(data):
     return None
 
 
-def extract_http_host(data):
+def extract_http_host(data: bytes) -> str | None:
     """
     Şifresiz HTTP isteğindeki Host başlığını okur.
     """
@@ -195,7 +202,7 @@ def extract_http_host(data):
     return None
 
 
-def extract_dns_query_domains(dns_layer):
+def extract_dns_query_domains(dns_layer: Any) -> list[str]:
     """
     DNS sorgusundaki (yanıt değil) alan adlarını döndürür.
     """
@@ -234,11 +241,11 @@ class ClientHelloBuffer:
     MAX_FLOWS = 256
     MAX_AGE_SECONDS = 5
 
-    def __init__(self):
+    def __init__(self) -> None:
         # Bağlantı anahtarı -> (eklenme zamanı, veri)
-        self.flows = OrderedDict()
+        self.flows: OrderedDict[Hashable, tuple[float, bytes]] = OrderedDict()
 
-    def remove_expired(self, current_time):
+    def remove_expired(self, current_time: float) -> None:
         """Süresi dolmuş yarım mesajları siler."""
 
         expired_keys = [
@@ -250,7 +257,9 @@ class ClientHelloBuffer:
         for flow_key in expired_keys:
             del self.flows[flow_key]
 
-    def extract_sni(self, flow_key, payload, current_time=None):
+    def extract_sni(
+        self, flow_key: Hashable, payload: bytes, current_time: float | None = None
+    ) -> str | None:
         """
         Yeni TCP verisini ekler ve SNI bulunursa döndürür.
         """
@@ -305,10 +314,17 @@ class DomainExtractor:
     - HTTP: şifresiz isteklerdeki Host başlığı
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.client_hello_buffer = ClientHelloBuffer()
 
-    def extract(self, packet, source_ip, destination_ip, source_port, destination_port):
+    def extract(
+        self,
+        packet: Any,
+        source_ip: str,
+        destination_ip: str,
+        source_port: int | None,
+        destination_port: int | None,
+    ) -> list[tuple[str, str]]:
         """
         (alan adı, kaynak) çiftlerinden oluşan liste döndürür.
         """

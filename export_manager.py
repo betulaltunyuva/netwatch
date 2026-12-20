@@ -1,7 +1,9 @@
 import csv
+from collections.abc import Iterable
 from datetime import datetime
 from io import BytesIO, StringIO
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 from database import get_connection
@@ -20,7 +22,7 @@ MAX_CSV_ALERTS = 10000
 FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
 
-def make_csv_safe(value):
+def make_csv_safe(value: object) -> object:
     """
     Formül gibi başlayan metin hücrelerinin başına tek
     tırnak ekler; böylece hücre düz metin olarak açılır.
@@ -32,13 +34,13 @@ def make_csv_safe(value):
     return value
 
 
-def write_safe_row(csv_writer, values):
+def write_safe_row(csv_writer: Any, values: Iterable[object]) -> None:
     """CSV satırını formül enjeksiyonuna karşı korur ve yazar."""
 
     csv_writer.writerow([make_csv_safe(value) for value in values])
 
 
-def normalize_export_limit(value, default_value, maximum_value):
+def normalize_export_limit(value: Any, default_value: int, maximum_value: int) -> int:
     """
     Dışa aktarılacak kayıt sayısını kontrol eder.
     """
@@ -53,14 +55,14 @@ def normalize_export_limit(value, default_value, maximum_value):
 
 
 def create_packet_csv(
-    source_ip="",
-    destination_ip="",
-    protocol="",
-    port=None,
-    start_time=None,
-    end_time=None,
-    limit=50000,
-):
+    source_ip: Any = "",
+    destination_ip: Any = "",
+    protocol: Any = "",
+    port: Any = None,
+    start_time: Any = None,
+    end_time: Any = None,
+    limit: Any = 50000,
+) -> dict[str, Any]:
     """
     Seçilen filtrelere uyan paketleri
     CSV dosyası olarak hazırlar.
@@ -156,7 +158,7 @@ def create_packet_csv(
     }
 
 
-def create_alert_csv(limit=10000):
+def create_alert_csv(limit: Any = 10000) -> dict[str, Any]:
     """
     Güvenlik uyarılarını CSV dosyası
     olarak hazırlar.
@@ -222,7 +224,7 @@ def create_alert_csv(limit=10000):
     }
 
 
-def create_pcap_export(packets):
+def create_pcap_export(packets: list[Any]) -> dict[str, Any] | None:
     """
     Bellekte tutulan ham ağ paketlerini
     PCAP dosyasına dönüştürür.
@@ -269,7 +271,7 @@ def create_pcap_export(packets):
     }
 
 
-def get_export_information():
+def get_export_information() -> dict[str, Any]:
     """
     Dışa aktarma sayfasında gösterilecek
     veritabanı kayıt sayılarını döndürür.

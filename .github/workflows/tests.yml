@@ -29,6 +29,9 @@ jobs:
       - name: Check for common errors
         run: ruff check .
 
+      - name: Check types
+        run: mypy
+
   test:
     runs-on: ubuntu-latest
 
@@ -45,10 +48,14 @@ jobs:
           cache: pip
 
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: pip install -r requirements-dev.txt
 
-      - name: Run tests
-        run: python -m unittest discover -s tests -v
+      # Kapsam ölçümü yakalama alt sürecindeki kodu da içerir.
+      - name: Run tests with coverage
+        run: |
+          coverage run -m unittest discover -s tests -v
+          coverage combine
+          coverage report
 
       # Testler yalnızca geçici klasörleri kullanmalıdır.
       # Gerçek veri veya günlük klasörü oluşmuşsa bir test

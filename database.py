@@ -1,8 +1,11 @@
 import sqlite3
+from collections.abc import Iterable
 from datetime import datetime, timedelta
 from pathlib import Path
+from types import TracebackType
+from typing import Any, Literal
 
-from migrations import SCHEMA_VERSION, migrate
+from migrations import SCHEMA_VERSION, MigrationResult, migrate
 
 # Veritabanı dosyasının yolu. İçe aktarırken hiçbir
 # dosya açılmaz; uygulama create_app() içinde,
@@ -17,7 +20,7 @@ class DatabaseNotConfiguredError(RuntimeError):
     """configure_database() çağrılmadan veritabanı kullanıldı."""
 
 
-def configure_database(database_path) -> Path | None:
+def configure_database(database_path: str | Path | None) -> Path | None:
     """
     Kullanılacak veritabanı dosyasını belirler ve
     önceki yolu döndürür (testlerde geri almak için).
@@ -53,7 +56,12 @@ class ClosingConnection(sqlite3.Connection):
     kilitli tutulur.
     """
 
-    def __exit__(self, exc_type, exc_value, traceback):
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> Literal[False]:
         try:
             return super().__exit__(exc_type, exc_value, traceback)
 
@@ -61,7 +69,7 @@ class ClosingConnection(sqlite3.Connection):
             self.close()
 
 
-def get_connection():
+def get_connection() -> ClosingConnection:
     """SQLite veritabanına bağlantı oluşturur."""
 
     database_path = get_database_path()
@@ -76,7 +84,7 @@ def get_connection():
     return connection
 
 
-def init_database():
+def init_database() -> MigrationResult:
     """
     Veritabanını hazırlar: yoksa oluşturur, eskiyse
     migrations.py'deki adımlarla günceller.
@@ -114,7 +122,7 @@ DEVICE_PACKET_COUNT_SQL = """
 """
 
 
-def recalculate_device_packet_counts(connection):
+def recalculate_device_packet_counts(connection: sqlite3.Connection) -> None:
     """
     Cihazların paket sayılarını packets
     tablosundan yeniden hesaplar.
@@ -128,13 +136,13 @@ def recalculate_device_packet_counts(connection):
     )
 
 
-def count_packets_by_ip(packets):
+def count_packets_by_ip(packets: Iterable[dict[str, Any]]) -> dict[str, int]:
     """
     Her IP adresinin kaç pakette kaynak veya
     hedef olarak geçtiğini sayar.
     """
 
-    counts = {}
+    counts: dict[str, int] = {}
 
     for packet in packets:
         source_ip = packet["source_ip"]
@@ -148,7 +156,7 @@ def count_packets_by_ip(packets):
     return counts
 
 
-def save_packets(packets):
+def save_packets(packets: list[dict[str, Any]]) -> None:
     """Yakalanan paketleri packets tablosuna kaydeder."""
 
     if not packets:
@@ -196,7 +204,7 @@ def save_packets(packets):
         )
 
 
-def save_alerts(alerts):
+def save_alerts(alerts: list[dict[str, Any]]) -> None:
     """Güvenlik uyarılarını alerts tablosuna kaydeder."""
 
     if not alerts:
@@ -224,7 +232,7 @@ def save_alerts(alerts):
         )
 
 
-def get_packet_count():
+def get_packet_count() -> int:
     """Veritabanındaki toplam paket sayısını döndürür."""
 
     with get_connection() as connection:
@@ -238,7 +246,7 @@ def get_packet_count():
         return result["packet_count"]
 
 
-def get_alert_count():
+def get_alert_count() -> int:
     """Veritabanındaki toplam güvenlik uyarısı sayısını döndürür."""
 
     with get_connection() as connection:
@@ -252,7 +260,7 @@ def get_alert_count():
         return result["alert_count"]
 
 
-def normalize_minutes(minutes):
+def normalize_minutes(minutes: Any) -> int:
     """
     Dakika değerini 1 ile 1440 dakika
     arasında sınırlar.
@@ -267,7 +275,7 @@ def normalize_minutes(minutes):
     return max(1, min(minutes, 1440))
 
 
-def get_traffic_history(minutes=60):
+def get_traffic_history(minutes: Any = 60) -> list[dict[str, Any]]:
     """
     Belirlenen zaman aralığındaki paket sayılarını
     dakika dakika döndürür.
@@ -322,7 +330,9 @@ def get_traffic_history(minutes=60):
     return fill_missing_minutes([dict(row) for row in rows], minutes)
 
 
-def fill_missing_minutes(timeline, minutes, now=None):
+def fill_missing_minutes(
+    timeline: list[dict[str, Any]], minutes: int, now: datetime | None = None
+) -> list[dict[str, Any]]:
     """
     Paket görülmeyen dakikaları sıfır değerleriyle
     ekler. Böylece grafik boş aralıkları atlamak
@@ -359,7 +369,7 @@ def fill_missing_minutes(timeline, minutes, now=None):
     return filled_timeline
 
 
-def get_history_summary(minutes=60):
+def get_history_summary(minutes: Any = 60) -> dict[str, Any]:
     """
     Seçilen zaman aralığındaki genel
     paket istatistiklerini döndürür.
@@ -423,7 +433,7 @@ def get_history_summary(minutes=60):
         return dict(row)
 
 
-def get_recent_packets(minutes=60, limit=100):
+def get_recent_packets(minutes: Any = 60, limit: int = 100) -> list[dict[str, Any]]:
     """Seçilen zaman aralığındaki son paketleri döndürür."""
 
     minutes = normalize_minutes(minutes)
@@ -469,7 +479,7 @@ def get_recent_packets(minutes=60, limit=100):
         return [dict(row) for row in rows]
 
 
-def get_recent_alerts(minutes=60, limit=50):
+def get_recent_alerts(minutes: Any = 60, limit: int = 50) -> list[dict[str, Any]]:
     """
     Seçilen zaman aralığındaki son güvenlik
     uyarılarını döndürür.
@@ -516,7 +526,7 @@ def get_recent_alerts(minutes=60, limit=50):
         return [dict(row) for row in rows]
 
 
-def get_history_data(minutes=60):
+def get_history_data(minutes: Any = 60) -> dict[str, Any]:
     """
     Trafik geçmişi sayfasında kullanılacak
     bütün verileri tek sözlükte toplar.
@@ -533,7 +543,7 @@ def get_history_data(minutes=60):
     }
 
 
-def normalize_retention_days(days):
+def normalize_retention_days(days: Any) -> int:
     """Saklama süresini 1 ile 365 gün arasında sınırlar."""
 
     try:
@@ -545,13 +555,13 @@ def normalize_retention_days(days):
     return max(1, min(days, 365))
 
 
-def get_database_health():
+def get_database_health() -> dict[str, Any]:
     """
     Veritabanının açılıp okunabildiğini ve şema sürümünün
     bu NetWatch ile uyumlu olduğunu kontrol eder.
     """
 
-    health = {
+    health: dict[str, Any] = {
         "ok": False,
         "schema_version": None,
         "expected_schema_version": SCHEMA_VERSION,
@@ -582,7 +592,7 @@ def get_database_health():
     return health
 
 
-def get_database_size():
+def get_database_size() -> int:
     """
     Veritabanının diskte kapladığı alanı bayt olarak
     döndürür. WAL ve paylaşılan bellek dosyaları da
@@ -602,7 +612,7 @@ def get_database_size():
     return total
 
 
-def compact_database():
+def compact_database() -> tuple[int, int]:
     """
     Silinen kayıtların bıraktığı boş alanı diske
     geri verir ve (önceki boyut, sonraki boyut) döndürür.
@@ -626,7 +636,7 @@ def compact_database():
     return size_before, get_database_size()
 
 
-def cleanup_old_records(days=30):
+def cleanup_old_records(days: Any = 30) -> dict[str, Any]:
     """
     Seçilen süreden eski paket, güvenlik uyarısı,
     cihaz ve alan adı kayıtlarını temizler.

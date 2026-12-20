@@ -74,8 +74,9 @@ class ReleaseConsistencyTests(unittest.TestCase):
                 self.assertIsNone(re.search(r"pip install [\w-]+==", workflow))
                 self.assertIn("pip install -r requirements", workflow)
 
-        self.assertIn("pip-audit", pinned_requirements("requirements-dev.txt"))
-        self.assertIn("ruff", pinned_requirements("requirements-dev.txt"))
+        for tool in ("ruff", "pip-audit", "mypy", "coverage"):
+            with self.subTest(tool=tool):
+                self.assertIn(tool, pinned_requirements("requirements-dev.txt"))
 
 
 if __name__ == "__main__":

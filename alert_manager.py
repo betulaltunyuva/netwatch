@@ -1,4 +1,6 @@
+from collections.abc import Collection, Iterable
 from datetime import datetime
+from typing import Any
 
 from database import get_connection
 
@@ -15,7 +17,7 @@ STATUSES = ("all", "new", "seen")
 MAX_ACKNOWLEDGE_IDS = 500
 
 
-def normalize_alert_minutes(minutes):
+def normalize_alert_minutes(minutes: Any) -> int:
     """Zaman aralığını izin verilen değerlerden birine çevirir."""
 
     try:
@@ -30,7 +32,9 @@ def normalize_alert_minutes(minutes):
     return minutes
 
 
-def normalize_choice(value, choices, default_value=""):
+def normalize_choice(
+    value: Any, choices: Collection[str], default_value: str = ""
+) -> str:
     """Değer listede yoksa varsayılan değeri döndürür."""
 
     if value is None:
@@ -47,7 +51,7 @@ def normalize_choice(value, choices, default_value=""):
     return default_value
 
 
-def normalize_limit(value, default_value=200):
+def normalize_limit(value: Any, default_value: int = 200) -> int:
     """Gösterilecek uyarı sayısını 10 ile 500 arasında tutar."""
 
     try:
@@ -59,7 +63,13 @@ def normalize_limit(value, default_value=200):
     return max(10, min(limit, 500))
 
 
-def build_alert_filters(minutes, severity="", alert_type="", status="all", search=""):
+def build_alert_filters(
+    minutes: int,
+    severity: str = "",
+    alert_type: str = "",
+    status: str = "all",
+    search: str = "",
+) -> tuple[str, list[Any]]:
     """Uyarı filtreleri için WHERE metnini ve parametreleri hazırlar."""
 
     conditions = ["created_at >= datetime('now', 'localtime', ?)"]
@@ -97,13 +107,13 @@ def build_alert_filters(minutes, severity="", alert_type="", status="all", searc
 
 
 def get_alerts_data(
-    minutes=DEFAULT_MINUTES,
-    severity="",
-    alert_type="",
-    status="all",
-    search="",
-    limit=200,
-):
+    minutes: Any = DEFAULT_MINUTES,
+    severity: Any = "",
+    alert_type: Any = "",
+    status: Any = "all",
+    search: Any = "",
+    limit: Any = 200,
+) -> dict[str, Any]:
     """
     Uyarılar sayfası için özet sayıları, uyarı listesini
     ve filtre seçeneklerini döndürür.
@@ -190,7 +200,7 @@ def get_alerts_data(
     }
 
 
-def get_new_alert_count():
+def get_new_alert_count() -> int:
     """Henüz görülmemiş uyarı sayısını döndürür."""
 
     with get_connection() as connection:
@@ -199,7 +209,9 @@ def get_new_alert_count():
         ).fetchone()[0]
 
 
-def acknowledge_alerts(alert_ids=None, acknowledge_all=False):
+def acknowledge_alerts(
+    alert_ids: Iterable[Any] | None = None, acknowledge_all: bool = False
+) -> int:
     """
     Seçilen uyarıları veya görülmemiş bütün uyarıları
     "görüldü" olarak işaretler. İşaretlenen sayıyı döndürür.

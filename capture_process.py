@@ -17,17 +17,29 @@ bir kuyrukla ana sürece iletilir; dosyaya yalnızca ana süreç yazar
 (iki sürecin aynı dosyayı döndürmesi Windows'ta hata verir).
 """
 
+from __future__ import annotations
+
 import logging
 import multiprocessing
 import os
 import signal
 import threading
 from collections import deque
+from collections.abc import Callable, Mapping
 from logging.handlers import QueueHandler, QueueListener
+from multiprocessing.connection import Connection
+from multiprocessing.process import BaseProcess
+from multiprocessing.queues import Queue
 from time import monotonic
+from typing import TYPE_CHECKING, Any, Protocol
 
 from detector import ThreatDetector
 from logger import get_logger
+
+if TYPE_CHECKING:
+    # Yalnızca tip denetimi için; Scapy ana süreçte yüklenmez.
+    from config import NetWatchConfig
+    from sniffer import NetworkMonitor
 
 logger = get_logger(__name__)
 
@@ -57,7 +69,38 @@ class CaptureUnavailableError(RuntimeError):
     """Yakalama süreci çalışmıyor veya cevap vermiyor."""
 
 
-def create_live_monitor(config):
+class Monitor(Protocol):
+    """
+    Web uygulamasının yakalamadan beklediği arayüz.
+
+    Aynı süreçteki NetworkMonitor ve ayrı süreci yöneten
+    CaptureProcess bu arayüzü sağlar; mypy ikisini de denetler.
+    """
+
+    detector: ThreatDetector
+
+    def start(self) -> bool: ...
+
+    def stop(self) -> None: ...
+
+    def flush_database(self, force: bool = False) -> int: ...
+
+    def get_summary(self) -> dict[str, Any]: ...
+
+    def get_health(self) -> dict[str, Any]: ...
+
+    def get_capture_packet_count(self) -> int: ...
+
+    def export_capture_pcap(self) -> tuple[bytes, str] | None: ...
+
+    def apply_detector_settings(self, values: Mapping[str, Any]) -> None: ...
+
+
+# Alt süreçte yakalamayı yapacak NetworkMonitor'ı oluşturan fonksiyon.
+MonitorFactory = Callable[["NetWatchConfig"], "NetworkMonitor"]
+
+
+def create_live_monitor(config: NetWatchConfig) -> NetworkMonitor:
     """Alt süreçte canlı yakalama yapan monitörü oluşturur."""
 
     from sniffer import NetworkMonitor
@@ -68,11 +111,16 @@ def create_live_monitor(config):
 class ForwardToLogger(logging.Handler):
     """Alt süreçten gelen kayıtları ana süreçteki aynı ada sahip logger'a verir."""
 
-    def emit(self, record):
+    def emit(self, record: logging.LogRecord) -> None:
         logging.getLogger(record.name).handle(record)
 
 
-def run_capture_worker(config, connection, log_queue, monitor_factory):
+def run_capture_worker(
+    config: NetWatchConfig,
+    connection: Connection,
+    log_queue: Queue[logging.LogRecord],
+    monitor_factory: MonitorFactory,
+) -> None:
     """
     Alt sürecin ana fonksiyonu.
 
@@ -150,7 +198,12 @@ class CaptureProcess:
     değerleri apply_detector_settings() ile alt sürece gönderilir.
     """
 
-    def __init__(self, config, detector=None, monitor_factory=create_live_monitor):
+    def __init__(
+        self,
+        config: NetWatchConfig,
+        detector: ThreatDetector | None = None,
+        monitor_factory: MonitorFactory = create_live_monitor,
+    ) -> None:
         self.config = config
         self.interface = config.interface
         self.detector = detector if detector is not None else ThreatDetector()
@@ -158,23 +211,23 @@ class CaptureProcess:
 
         self.lock = threading.Lock()
 
-        self.process = None
-        self.connection = None
-        self.pid = None
+        self.process: BaseProcess | None = None
+        self.connection: Connection | None = None
+        self.pid: int | None = None
 
         # start() çağrıldı ve stop() henüz çağrılmadı.
         self.should_run = False
 
-        self.restart_times = deque()
+        self.restart_times: deque[float] = deque()
         self.restarts = 0
-        self.last_error = None
+        self.last_error: str | None = None
 
-        self.log_queue = None
-        self.log_listener = None
+        self.log_queue: Queue[logging.LogRecord] | None = None
+        self.log_listener: QueueListener | None = None
 
     # --- süreç yönetimi -----------------------------------------------
 
-    def start(self):
+    def start(self) -> bool:
         """Yakalama sürecini başlatır."""
 
         with self.lock:
@@ -190,10 +243,10 @@ class CaptureProcess:
 
             return self._spawn()
 
-    def is_alive(self):
+    def is_alive(self) -> bool:
         return self.process is not None and self.process.is_alive()
 
-    def _spawn(self):
+    def _spawn(self) -> bool:
         parent_connection, child_connection = CONTEXT.Pipe()
 
         process = CONTEXT.Process(
@@ -234,7 +287,7 @@ class CaptureProcess:
 
         return True
 
-    def _discard_process(self):
+    def _discard_process(self) -> None:
         if self.connection is not None:
             self.connection.close()
 
@@ -246,7 +299,7 @@ class CaptureProcess:
         self.connection = None
         self.pid = None
 
-    def _ensure_running(self):
+    def _ensure_running(self) -> bool:
         """Süreç çalışıyorsa True; çökmüşse sınır içinde yeniden başlatır."""
 
         if not self.should_run:
@@ -283,7 +336,7 @@ class CaptureProcess:
 
         return self._spawn()
 
-    def _call(self, command, argument=None):
+    def _call(self, command: str, argument: Any = None) -> Any:
         """Alt sürece komut gönderir ve cevabı döndürür. Kilit tutulmalıdır."""
 
         if self.connection is None:
@@ -309,7 +362,7 @@ class CaptureProcess:
 
         return value
 
-    def request(self, command, argument=None):
+    def request(self, command: str, argument: Any = None) -> Any:
         """Gerekirse süreci yeniden başlatıp komut gönderir."""
 
         with self.lock:
@@ -320,14 +373,20 @@ class CaptureProcess:
 
             return self._call(command, argument)
 
-    def stop(self):
+    def stop(self) -> None:
         """Yakalamayı durdurur; alt süreç bekleyen kayıtları yazar."""
 
         with self.lock:
             was_running = self.should_run
             self.should_run = False
 
-            if self.connection is not None and self.is_alive():
+            process = self.process
+
+            if (
+                self.connection is not None
+                and process is not None
+                and process.is_alive()
+            ):
                 try:
                     self.connection.send(("stop", None))
 
@@ -339,7 +398,7 @@ class CaptureProcess:
                 except (EOFError, OSError):
                     pass
 
-                self.process.join(STOP_TIMEOUT)
+                process.join(STOP_TIMEOUT)
 
             self._discard_process()
 
@@ -353,17 +412,19 @@ class CaptureProcess:
 
     # --- NetworkMonitor ile aynı arayüz --------------------------------
 
-    def flush_database(self, force=False):
+    def flush_database(self, force: bool = False) -> int:
         """Kayıtları alt süreç kendisi yazar; burada yapılacak bir şey yoktur."""
 
-    def get_summary(self):
+        return 0
+
+    def get_summary(self) -> dict[str, Any]:
         try:
             return self.request("summary")
 
         except (CaptureUnavailableError, RuntimeError) as error:
             return self.unavailable_summary(str(error))
 
-    def unavailable_summary(self, reason):
+    def unavailable_summary(self, reason: str) -> dict[str, Any]:
         """Süreç çalışmıyorken dashboard'un göstereceği boş özet."""
 
         from sniffer import NetworkMonitor
@@ -373,7 +434,7 @@ class CaptureProcess:
 
         return placeholder.get_summary()
 
-    def get_health(self):
+    def get_health(self) -> dict[str, Any]:
         try:
             health = self.request("health")
 
@@ -393,14 +454,14 @@ class CaptureProcess:
 
         return health
 
-    def get_capture_packet_count(self):
+    def get_capture_packet_count(self) -> int:
         try:
             return self.request("packet_count")
 
         except (CaptureUnavailableError, RuntimeError):
             return 0
 
-    def export_capture_pcap(self):
+    def export_capture_pcap(self) -> tuple[bytes, str] | None:
         try:
             return self.request("pcap")
 
@@ -408,7 +469,7 @@ class CaptureProcess:
             logger.exception("PCAP export from the capture process failed")
             return None
 
-    def apply_detector_settings(self, values):
+    def apply_detector_settings(self, values: Mapping[str, Any]) -> None:
         """
         Değişen ayarları alt sürece gönderir. Süreç o an çalışmıyorsa
         yeniden başladığında ayarları zaten alır.
@@ -420,7 +481,7 @@ class CaptureProcess:
         except (CaptureUnavailableError, RuntimeError):
             logger.warning("Settings will be applied when the capture process starts")
 
-    def get_worker_detector_settings(self):
+    def get_worker_detector_settings(self) -> dict[str, Any]:
         """Alt süreçteki dedektörün geçerli ayarları (testler ve sorun giderme)."""
 
         return self.request("detector_settings")

@@ -1,5 +1,7 @@
+from collections.abc import Iterable
 from datetime import datetime
 from ipaddress import ip_address
+from typing import Any
 
 from database import get_connection
 from device_identity import (
@@ -14,7 +16,7 @@ from domain_manager import get_device_label, get_top_domains_by_device
 ONLINE_TIMEOUT_SECONDS = 120
 
 
-def is_local_ip(ip_value):
+def is_local_ip(ip_value: Any) -> bool:
     """
     IP adresinin yerel ve özel ağ adresi
     olup olmadığını kontrol eder.
@@ -35,7 +37,7 @@ def is_local_ip(ip_value):
     )
 
 
-def normalize_mac_address(mac_address):
+def normalize_mac_address(mac_address: Any) -> str | None:
     """
     MAC adresini standart biçime dönüştürür.
     """
@@ -51,7 +53,7 @@ def normalize_mac_address(mac_address):
     return clean_mac[:17]
 
 
-def normalize_seen_time(seen_at):
+def normalize_seen_time(seen_at: Any) -> str:
     """
     Cihazın görülme zamanını kontrol eder.
     """
@@ -68,7 +70,9 @@ def normalize_seen_time(seen_at):
         return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
-def register_device(ip_value, mac_address=None, seen_at=None):
+def register_device(
+    ip_value: str, mac_address: str | None = None, seen_at: Any = None
+) -> int:
     """
     Yerel ağdaki cihazı veritabanına kaydeder.
 
@@ -90,7 +94,7 @@ def register_device(ip_value, mac_address=None, seen_at=None):
     )
 
 
-def save_devices(devices):
+def save_devices(devices: Iterable[dict[str, Any]]) -> int:
     """
     Yerel ağ cihazlarını tek işlemde kaydeder.
 
@@ -151,7 +155,7 @@ def save_devices(devices):
     return len(rows)
 
 
-def save_device_hostnames(hostnames):
+def save_device_hostnames(hostnames: Iterable[dict[str, Any]]) -> int:
     """
     DHCP ve mDNS duyurularından öğrenilen cihaz
     adlarını kaydeder. Cihaz yoksa yeni kayıt açılır.
@@ -208,7 +212,7 @@ def save_device_hostnames(hostnames):
     return len(rows)
 
 
-def calculate_device_status(last_seen):
+def calculate_device_status(last_seen: Any) -> str:
     """
     Son görülme zamanına göre cihazın
     çevrimiçi olup olmadığını hesaplar.
@@ -228,7 +232,7 @@ def calculate_device_status(last_seen):
     return "Offline"
 
 
-def get_devices():
+def get_devices() -> list[dict[str, Any]]:
     """
     Veritabanındaki yerel ağ cihazlarını döndürür.
     """
@@ -279,7 +283,7 @@ def get_devices():
     return devices
 
 
-def get_device_summary(devices=None):
+def get_device_summary(devices: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """
     Toplam, çevrimiçi ve çevrimdışı
     cihaz sayılarını hesaplar.
@@ -301,7 +305,7 @@ def get_device_summary(devices=None):
     }
 
 
-def get_devices_data():
+def get_devices_data() -> dict[str, Any]:
     """
     Cihazlar sayfasında kullanılacak
     bütün verileri tek sözlükte toplar.
