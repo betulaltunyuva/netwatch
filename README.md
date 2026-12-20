@@ -38,7 +38,7 @@
 <td align="center" width="20%"><h2>6</h2>detection rules<br><sub>scans, floods, ARP spoofing</sub></td>
 <td align="center" width="20%"><h2>3</h2>domain sources<br><sub>DNS · TLS SNI · HTTP</sub></td>
 <td align="center" width="20%"><h2>130</h2>automated tests<br><sub>~90% coverage, typed with mypy</sub></td>
-<td align="center" width="20%"><h2>0</h2>cloud services<br><sub>everything stays on your computer</sub></td>
+<td align="center" width="20%"><h2>0</h2>cloud services<br><sub>all data stays local</sub></td>
 </tr>
 </table>
 
