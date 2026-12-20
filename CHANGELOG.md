@@ -6,6 +6,8 @@ All notable changes to NetWatch are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-20
+
 ### Added
 
 - **Versioned database upgrades** (`migrations.py`). The schema version is
@@ -89,5 +91,6 @@ Development before versioning, by date:
 - **2026-03-27** — First version: live packet capture with Scapy and a
   real-time dashboard.
 
-[Unreleased]: https://github.com/betulaltunyuva/Netwatch/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/betulaltunyuva/Netwatch/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/betulaltunyuva/Netwatch/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/betulaltunyuva/Netwatch/releases/tag/v1.0.0
