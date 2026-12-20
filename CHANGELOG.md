@@ -6,6 +6,8 @@ All notable changes to NetWatch are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-20
+
 ### Added
 
 - Type hints on every function, checked with mypy in CI
@@ -127,7 +129,8 @@ Development before versioning, by date:
 - **2026-03-27** — First version: live packet capture with Scapy and a
   real-time dashboard.
 
-[Unreleased]: https://github.com/betulaltunyuva/Netwatch/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/betulaltunyuva/Netwatch/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/betulaltunyuva/Netwatch/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/betulaltunyuva/Netwatch/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/betulaltunyuva/Netwatch/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/betulaltunyuva/Netwatch/releases/tag/v1.0.0
