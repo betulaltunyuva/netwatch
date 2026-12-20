@@ -1,0 +1,35 @@
+name: Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Yeni açıklar kod değişmeden de duyurulabilir;
+  # bu yüzden her pazartesi ayrıca çalışır.
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      # Araç sürümleri requirements-dev.txt dosyasındadır.
+      - name: Install pip-audit
+        run: pip install -r requirements-dev.txt
+
+      # requirements.txt ve dolaylı bağımlılıkları bilinen
+      # güvenlik açıkları veritabanında (PyPI / OSV) arar.
+      - name: Check dependencies for known vulnerabilities
+        run: pip-audit -r requirements.txt --strict --desc
