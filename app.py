@@ -1,5 +1,6 @@
 import atexit
 import sqlite3
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from time import monotonic
@@ -36,6 +37,7 @@ from export_manager import (
     get_export_information,
 )
 from logger import configure_logging, get_logger
+from migrations import DatabaseVersionError, MigrationError
 from packet_search import search_packets
 from settings_manager import (
     apply_saved_detector_settings,
@@ -634,5 +636,23 @@ def run(app: Flask) -> None:
     )
 
 
+def start_from_command_line() -> int:
+    """Komut satırından çalıştırma noktası."""
+
+    try:
+        app = create_app()
+
+    except (DatabaseVersionError, MigrationError) as error:
+        # Veritabanı açılamıyorsa uzun bir hata dökümü yerine
+        # ne olduğunu ve verinin durumunu açıkça söyler.
+        logger.error("Database could not be prepared: %s", error)
+        print(f"NetWatch could not start: {error}", file=sys.stderr)
+        return 1
+
+    run(app)
+
+    return 0
+
+
 if __name__ == "__main__":
-    run(create_app())
+    raise SystemExit(start_from_command_line())

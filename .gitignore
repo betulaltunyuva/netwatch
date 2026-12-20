@@ -17,3 +17,6 @@ GELISTIRMELER.md
 
 # Scenario captures written by python -m evaluation.evaluate --write-pcaps
 evaluation/pcaps/
+
+# Backups taken before database upgrades
+data/backups/
