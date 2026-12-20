@@ -74,6 +74,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 - [How It Works](#%EF%B8%8F-how-it-works)
 - [Domain Visibility and Device Identification](#-domain-visibility-and-device-identification)
 - [Detection Rules](#-detection-rules)
+- [Detection Accuracy](#-detection-accuracy)
 - [Data Management](#-data-management)
 - [Export Options](#-export-options)
 - [Technologies](#%EF%B8%8F-technologies)
@@ -133,16 +134,17 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 | 🔍 Advanced Packet Search | Filters stored packets by IP address, protocol, port, and time |
 | 🌐 Domain Visibility | Shows which domains each device connects to, from DNS lookups, HTTPS server names (SNI), and HTTP Host headers |
 | 🖥️ Device Identification | Names devices from DHCP and mDNS announcements and looks up the manufacturer from the MAC address (offline) |
-| 🚨 Threat Detection | Detects TCP and UDP port scans, SYN floods, ICMP floods, high DNS traffic, and ARP spoofing |
+| 🚨 Threat Detection | Detects TCP and UDP port scans, SYN floods (including spoofed sources), ICMP floods, high DNS traffic, and ARP spoofing |
+| 🎯 Measured Accuracy | Labeled attack and normal-traffic scenarios measure every rule; your own PCAP captures can be replayed through the same rules |
 | 🔔 Alert History | Filters past alerts by time, severity, type, and source, and marks them as seen; the menu shows the number of unseen alerts |
-| ⚙️ Settings Page | Detection thresholds and the retention period can be changed in the browser and take effect immediately |
+| ⚙️ Settings Page | Detection thresholds, trusted devices, and the retention period can be changed in the browser and take effect immediately |
 | 💾 SQLite Storage | Stores packet metadata, alerts, and device information |
 | 📤 CSV Export | Exports packet records and security alerts, protected against spreadsheet formula injection |
 | 📦 PCAP Export | Exports recent raw packets for Wireshark analysis |
 | 🧹 Data Retention | Deletes old records automatically every hour or manually from the Export page, then shrinks the database file |
 | 🩺 Capture Health Check | Detects capture failures and skips malformed packets without stopping |
 | 🔐 Local Security | Host validation, CSRF protection, and a strict Content-Security-Policy without inline scripts |
-| 🧪 Automated Tests | 81 tests plus formatting and lint checks, run automatically with GitHub Actions |
+| 🧪 Automated Tests | 96 tests plus formatting and lint checks, run automatically with GitHub Actions |
 | 📴 Offline Assets | Uses local Chart.js and Socket.IO files without CDN dependency |
 | 🧾 Rotating Logs | Prevents unlimited log file growth |
 | 🧪 Sample Mode | Provides demonstration data when live capture is unavailable |
@@ -239,15 +241,19 @@ NetWatch uses lightweight rule-based threat detection.
 
 | Detection | Rule | Severity |
 |---|---|---|
-| Port Scan | 15 different TCP destination ports within 10 seconds | High |
+| Port Scan | 15 different TCP ports on the same device within 10 seconds | High |
 | UDP Port Scan | 10 different UDP service ports (1–1023) on the same device within 10 seconds | High |
-| SYN Flood | 100 SYN packets within 5 seconds | Critical |
-| ICMP Flood | 50 ICMP packets within 10 seconds | High |
+| SYN Flood | 100 SYN packets to the same service (IP and port) within 5 seconds, from one source or from at least 20 different (possibly spoofed) addresses | Critical |
+| ICMP Flood | 50 ICMP requests within 10 seconds (replies and error messages are not counted) | High |
 | High DNS Traffic | 100 DNS packets within 10 seconds | Medium |
 | ARP Spoofing | The same IP address is announced with a different MAC address within 5 minutes | High |
 | Alert Cooldown | Prevents the same alert from repeating for 30 seconds | — |
 
-Both IPv4 and IPv6 traffic is analyzed (ICMPv6 is counted as ICMP). The UDP rule counts only well-known service ports on a single target, so DNS replies and other answers sent to random high ports do not trigger it. Longer gaps between MAC changes are treated as normal DHCP address reassignment, not ARP spoofing.
+Both IPv4 and IPv6 traffic is analyzed (ICMPv6 is counted as ICMP). The scan rules count ports per target device, so a program that connects to many different servers (a browser, a torrent client) is not a scan. The UDP rule counts only well-known service ports, so DNS replies and other answers sent to random high ports do not trigger it. Longer gaps between MAC changes are treated as normal DHCP address reassignment, not ARP spoofing. Rules use each packet's capture time, so a burst that is processed late is still judged by when it happened.
+
+### Trusted Devices
+
+Some devices are busy by design, for example a Pi-hole that forwards every DNS query in the house. Add them under **Trusted Devices** on the Settings page and the traffic volume and scan rules will not alert on them. ARP spoofing is still checked for trusted devices, because an attacker would impersonate exactly these.
 
 ### Custom Thresholds
 
@@ -279,6 +285,25 @@ python app.py
 Values must be positive integers. Invalid values are ignored and written to the log.
 
 Per-IP detection state is cleaned up every 60 seconds, so memory usage stays stable during long monitoring sessions.
+
+---
+
+## 🎯 Detection Accuracy
+
+The rules are measured, not just described. The [`evaluation/`](evaluation/) folder replays 18 labeled scenarios through the same packet pipeline as live capture, using the default thresholds: attacks modeled on nmap, hping3, arpspoof and a DNS tunnel, and normal traffic such as web browsing, QUIC video, a Windows PC joining the network, BitTorrent and a speed test.
+
+| Metric | Result |
+|---|---|
+| Attacks detected | **8 / 9** |
+| Normal scenarios with a false alarm (default settings) | **1 / 8** |
+| Extra or wrongly attributed alerts during attacks | **0** |
+
+The miss is a very slow nmap scan (one port every 15 seconds); the false alarm is a Pi-hole, which goes away once it is added to Trusted Devices. The first measurement found five problems in the rules, which are now fixed. See the [full results](evaluation/RESULTS.md) and [how the scenarios are built and what the numbers do not mean](evaluation/README.md).
+
+```bash
+python -m evaluation.evaluate                     # print the results
+python -m evaluation.evaluate --replay my.pcap    # run your own capture through the rules
+```
 
 ---
 
@@ -383,6 +408,12 @@ Netwatch/
 ├── ruff.toml                  # Formatting and lint settings
 ├── README.md
 │
+├── evaluation/
+│   ├── scenarios.py           # Labeled attack and normal-traffic scenarios
+│   ├── evaluate.py            # Replays scenarios or a PCAP, writes the report
+│   ├── RESULTS.md             # Latest results
+│   └── README.md              # Method and limits of the measurement
+│
 ├── images/                    # README screenshots
 │
 ├── static/
@@ -415,6 +446,7 @@ Netwatch/
     ├── test_detector.py
     ├── test_device_identity.py
     ├── test_domains.py
+    ├── test_evaluation.py
     ├── test_hardening.py
     ├── test_isolation.py
     ├── test_settings.py
@@ -547,7 +579,7 @@ python -m unittest discover -s tests -v
 Expected result:
 
 ```text
-Ran 81 tests
+Ran 96 tests
 
 OK
 ```
@@ -575,12 +607,13 @@ ruff check .
 |---|---|
 | Web application | Pages, JSON API endpoints, security headers, Host header validation, CSRF protection of the cleanup, alert, and settings endpoints, templates without inline scripts |
 | Database | Packet search, CSV export, device tracking, retention cleanup, database compaction and size, device packet counters, database migration, filling empty history minutes |
-| Threat detection | TCP and UDP port scans (without false alarms from DNS replies), SYN / ICMP / DNS floods, ARP spoofing, thresholds from environment variables, memory cleanup |
-| Packet capture | Sample mode, batch database writes, capture failure detection, malformed packets, IPv6 and ICMPv6 processing, ARP alerts, collecting domains and device names |
+| Threat detection | TCP and UDP port scans (without false alarms from DNS replies or many servers), SYN floods from one or spoofed sources, ICMP floods without counting replies, DNS traffic, ARP spoofing, trusted devices, thresholds from environment variables, memory cleanup |
+| Detection accuracy | Every evaluation scenario has its expected result, attacks raise only the expected alert, saved PCAPs replay with the same alerts |
+| Packet capture | Sample mode, batch database writes, capture failure detection, malformed packets, IPv6 and ICMPv6 processing, ICMP replies and errors, detection by capture time, ARP alerts, collecting domains and device names |
 | Domain visibility | Domain validation, TLS SNI parsing, split ClientHello reassembly, HTTP Host header, DNS queries, aggregation, filters, cleanup |
 | Alerts | Time, severity, type, status, and text filters, marking alerts as seen, migration of older databases |
 | Isolation | No files opened on import, no default database, separate detector per app, configuration from environment variables |
-| Settings | Saving, range validation, applying to the running detector, keeping values after restart, reset to environment or defaults |
+| Settings | Saving, range validation, applying to the running detector, keeping values after restart, reset to environment or defaults, trusted device validation and storage |
 | Hardening | CSV formula injection, batch device writes outside the capture thread, pending record limit |
 | Device identification | Manufacturer lookup, private MAC detection, DHCP and mDNS hostnames, device names on the Devices page, this computer |
 
@@ -611,8 +644,8 @@ ruff check .
 - NetWatch can only analyze traffic visible to the computer and network interface.
 - Administrator or root permissions may be required for packet capture.
 - Encrypted traffic payloads are not decrypted.
-- Threat detection is rule-based and may produce false positives.
-- Advanced attacks may not be detected.
+- Threat detection is rule-based and may produce false positives. The [measured results](evaluation/RESULTS.md) come from modeled traffic, not real captures.
+- Advanced attacks may not be detected, including very slow scans and scans that touch only a few ports on each of many devices.
 - Packet capture runs in Python with Scapy, which can miss packets on very busy networks (roughly thousands of packets per second). NetWatch is suited to home and lab networks, not high-speed links.
 - Device discovery currently supports IPv4 devices only.
 - Domains of other devices are only visible when NetWatch runs on a router, gateway, or mirrored switch port.
@@ -627,7 +660,8 @@ ruff check .
 
 Ideas for the next versions:
 
-- More detection rules (distributed SYN flood, suspicious ports)
+- More detection rules (network sweeps across many devices, suspicious ports)
+- Evaluation with real recorded attack captures in addition to modeled traffic
 - IPv6 device discovery
 - Domain CSV export
 - Recognizing more device types (e.g. NetBIOS names, DHCP vendor class)
