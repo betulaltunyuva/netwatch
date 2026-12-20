@@ -39,7 +39,7 @@ python -c "from scapy.all import get_if_list; print(get_if_list())"
 ```json
 {
   "status": "ok",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "problems": [],
   "warnings": [],
   "capture": { "mode": "live", "total_packets": 54, "seconds_since_last_packet": 0.0,

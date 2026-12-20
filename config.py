@@ -7,7 +7,7 @@ from typing import Any
 
 # NetWatch sürümü. pyproject.toml ve CHANGELOG.md ile aynı
 # olmalıdır; tests/test_release.py bunu kontrol eder.
-__version__ = "1.3.0"
+__version__ = "1.4.0"
 
 BASE_DIR = Path(__file__).resolve().parent
 
