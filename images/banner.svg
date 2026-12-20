@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 330" width="1200" height="330" role="img" aria-label="NetWatch: see every packet on your local network and catch the ones that should not be there">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="0.4">
+      <stop offset="0" stop-color="#0b1220"/>
+      <stop offset="0.55" stop-color="#102238"/>
+      <stop offset="1" stop-color="#0c4a6e"/>
+    </linearGradient>
+    <linearGradient id="shield" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7dd3fc"/>
+      <stop offset="1" stop-color="#0284c7"/>
+    </linearGradient>
+    <linearGradient id="area" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#38bdf8" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#38bdf8" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="dots" width="26" height="26" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#ffffff" fill-opacity="0.07"/>
+    </pattern>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M24 0H0V24" fill="none" stroke="#ffffff" stroke-opacity="0.05" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="330" rx="18" fill="url(#bg)"/>
+  <rect width="1200" height="330" rx="18" fill="url(#dots)"/>
+
+  <!-- radar rings behind the panel -->
+  <g fill="none" stroke="#38bdf8">
+    <circle cx="930" cy="168" r="120" stroke-opacity="0.08"/>
+    <circle cx="930" cy="168" r="190" stroke-opacity="0.06"/>
+    <circle cx="930" cy="168" r="260" stroke-opacity="0.04"/>
+  </g>
+
+  <!-- shield logo -->
+  <g transform="translate(60 92)">
+    <path d="M30 0 L58 10 V32 C58 50 46 63 30 70 C14 63 2 50 2 32 V10 Z" fill="url(#shield)"/>
+    <path d="M30 0 L58 10 V32 C58 50 46 63 30 70 Z" fill="#ffffff" fill-opacity="0.12"/>
+    <polyline points="12,38 21,38 26,26 33,48 38,34 48,34" fill="none" stroke="#0b1220" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- text -->
+  <text x="60" y="66" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" letter-spacing="4" fill="#7dd3fc">LOCAL NETWORK · THREAT DETECTION · PYTHON</text>
+  <text x="136" y="150" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="70" font-weight="800" fill="#ffffff">NetWatch</text>
+  <text x="60" y="200" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="24" fill="#dbeafe">See every packet on your network,</text>
+  <text x="60" y="232" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#ffffff">and catch the ones that should not be there</text>
+
+  <!-- chips -->
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="700">
+    <rect x="60" y="256" width="196" height="32" rx="16" fill="#ffffff" fill-opacity="0.12" stroke="#ffffff" stroke-opacity="0.45"/>
+    <text x="158" y="277" text-anchor="middle" fill="#ffffff">8 / 9 attacks detected</text>
+    <rect x="268" y="256" width="150" height="32" rx="16" fill="#ffffff" fill-opacity="0.12" stroke="#ffffff" stroke-opacity="0.45"/>
+    <text x="343" y="277" text-anchor="middle" fill="#ffffff">IPv4 · IPv6 · ARP</text>
+    <rect x="430" y="256" width="160" height="32" rx="16" fill="#ffffff" fill-opacity="0.12" stroke="#ffffff" stroke-opacity="0.45"/>
+    <text x="510" y="277" text-anchor="middle" fill="#ffffff">Runs 100% locally</text>
+  </g>
+
+  <!-- mini dashboard -->
+  <rect x="704" y="44" width="452" height="246" rx="16" fill="#0a1220" fill-opacity="0.78" stroke="#ffffff" stroke-opacity="0.2"/>
+  <rect x="704" y="44" width="452" height="246" rx="16" fill="url(#grid)"/>
+
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif">
+    <circle cx="728" cy="67" r="5" fill="#f87171"/>
+    <circle cx="745" cy="67" r="5" fill="#fbbf24"/>
+    <circle cx="762" cy="67" r="5" fill="#34d399"/>
+    <text x="782" y="72" font-size="13" font-weight="700" fill="#cbd5e1">Live Dashboard</text>
+    <rect x="1068" y="56" width="70" height="22" rx="11" fill="#34d399" fill-opacity="0.16" stroke="#34d399" stroke-opacity="0.7"/>
+    <circle cx="1081" cy="67" r="4" fill="#34d399"/>
+    <text x="1112" y="72" font-size="11" font-weight="700" text-anchor="middle" fill="#6ee7b7">LIVE</text>
+
+    <!-- counters -->
+    <g font-size="11" font-weight="700" fill="#7dd3fc">
+      <text x="726" y="104">TOTAL</text>
+      <text x="836" y="104">TCP</text>
+      <text x="946" y="104">UDP</text>
+      <text x="1056" y="104">ALERTS</text>
+    </g>
+    <g font-size="24" font-weight="800" fill="#ffffff">
+      <text x="726" y="132">12,480</text>
+      <text x="836" y="132">9,214</text>
+      <text x="946" y="132">3,051</text>
+      <text x="1056" y="132" fill="#f87171">2</text>
+    </g>
+
+    <!-- traffic chart -->
+    <path d="M726 210 L760 200 L794 204 L828 192 L862 198 L896 186 L930 190 L964 156 L998 150 L1032 178 L1066 184 L1100 180 L1134 186 L1134 222 L726 222 Z" fill="url(#area)"/>
+    <polyline points="726,210 760,200 794,204 828,192 862,198 896,186 930,190 964,156 998,150 1032,178 1066,184 1100,180 1134,186" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linejoin="round"/>
+    <circle cx="998" cy="150" r="5" fill="#f87171" stroke="#0a1220" stroke-width="2"/>
+    <line x1="726" y1="222" x2="1134" y2="222" stroke="#ffffff" stroke-opacity="0.15"/>
+
+    <!-- alert row -->
+    <rect x="726" y="236" width="408" height="38" rx="8" fill="#f87171" fill-opacity="0.12"/>
+    <rect x="726" y="236" width="4" height="38" rx="2" fill="#f87171"/>
+    <text x="742" y="252" font-size="11" font-weight="800" letter-spacing="1" fill="#fca5a5">HIGH · PORT SCAN</text>
+    <text x="742" y="267" font-size="12" fill="#e2e8f0">192.168.1.66 tried 15 ports on 192.168.1.10 in 10 s</text>
+  </g>
+</svg>

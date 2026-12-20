@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 140" width="140" height="140" role="img" aria-label="NetWatch logo">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#102238"/>
+      <stop offset="1" stop-color="#0c4a6e"/>
+    </linearGradient>
+    <linearGradient id="shield" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7dd3fc"/>
+      <stop offset="1" stop-color="#0284c7"/>
+    </linearGradient>
+  </defs>
+  <rect width="140" height="140" rx="30" fill="url(#tile)"/>
+  <g fill="none" stroke="#38bdf8">
+    <circle cx="70" cy="72" r="50" stroke-opacity="0.18"/>
+    <circle cx="70" cy="72" r="62" stroke-opacity="0.1"/>
+  </g>
+  <g transform="translate(36 30) scale(1.17)">
+    <path d="M30 0 L58 10 V32 C58 50 46 63 30 70 C14 63 2 50 2 32 V10 Z" fill="url(#shield)"/>
+    <path d="M30 0 L58 10 V32 C58 50 46 63 30 70 Z" fill="#ffffff" fill-opacity="0.12"/>
+    <polyline points="12,38 21,38 26,26 33,48 38,34 48,34" fill="none" stroke="#0b1220" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

@@ -1,10 +1,11 @@
 <div align="center">
 
-# 🛡️ NetWatch
+<img src="images/banner.svg" alt="NetWatch: see every packet on your network, and catch the ones that should not be there" width="100%">
 
-### Real-Time Local Network Monitoring & Threat Detection Dashboard
+<br>
+<br>
 
-NetWatch captures local network traffic, analyzes packet metadata, detects suspicious activity, and presents the results through a modern web dashboard.
+**A local network monitor that captures traffic, recognizes your devices and the domains they visit, and warns you about port scans, floods and ARP spoofing in real time.**
 
 <br>
 
@@ -19,36 +20,44 @@ NetWatch captures local network traffic, analyzes packet metadata, detects suspi
 [![Version](https://img.shields.io/github/v/tag/betulaltunyuva/Netwatch?style=for-the-badge&label=Version&color=38BDF8)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge)](LICENSE)
 
+**[✨ Features](#-features)** · **[📸 Screenshots](#-screenshots)** · **[⚡ Quick Start](#-quick-start)** · **[🚨 Detection](#-detection-rules)** · **[🔐 Security](#-security-and-privacy)** · **[📚 Docs](docs/README.md)**
+
 <br>
 
 <img src="images/dashboard.png" width="820" alt="NetWatch Live Dashboard with packet counters, live data badge, a port scan alert and top source IPs">
 
-<br>
-
-**[✨ Features](#-key-features)** · **[📸 Screenshots](#-screenshots)** · **[⚡ Quick Start](#-quick-start)** · **[🚨 Detection Rules](#-detection-rules)** · **[🔐 Security](#-security-and-privacy)** · **[📚 Docs](docs/README.md)**
+<sub>The Live Dashboard updates every second. All screenshots use demo data: the devices, domains, alerts and traffic shown are fictional.</sub>
 
 </div>
+
+<br>
+
+<table align="center">
+<tr>
+<td align="center" width="20%"><h2>8 / 9</h2>attacks detected<br><sub>in labeled scenarios</sub></td>
+<td align="center" width="20%"><h2>6</h2>detection rules<br><sub>scans, floods, ARP spoofing</sub></td>
+<td align="center" width="20%"><h2>3</h2>domain sources<br><sub>DNS · TLS SNI · HTTP</sub></td>
+<td align="center" width="20%"><h2>130</h2>automated tests<br><sub>~90% coverage, typed with mypy</sub></td>
+<td align="center" width="20%"><h2>0</h2>cloud services<br><sub>everything stays on your computer</sub></td>
+</tr>
+</table>
+
+> [!NOTE]
+> NetWatch is built for learning, home and lab networks, and portfolio purposes. It is not a replacement for a production IDS or SIEM. Monitor only networks you own or are allowed to monitor.
 
 ---
 
 ## 📖 About
 
-NetWatch is a local network monitoring and lightweight threat detection application developed with Python, Flask, Scapy, Socket.IO, and SQLite.
+<img src="images/logo.svg" align="right" width="130" alt="NetWatch logo">
 
-The application captures IPv4, IPv6, and ARP packets visible to the computer, processes their metadata, stores historical records, and updates the dashboard in real time.
+Most people have no idea what is happening on their own network: which devices are connected, where they talk to, and whether something is scanning them right now. Professional tools such as Wireshark show every byte but explain little, and full IDS platforms are heavy to set up.
 
-NetWatch also shows which domains devices connect to, identifies devices by name and manufacturer, and provides traffic history, advanced packet search, security alerts, data export, and automatic data retention.
+**NetWatch sits in between.** It captures the IPv4, IPv6 and ARP packets your computer can see, names the devices behind them, shows which domains they connect to, and checks the traffic against measured detection rules. Everything appears on a live web dashboard, and every record is stored locally in SQLite.
 
-If live packet capture cannot be started, the application detects the problem and switches to sample data mode so that the dashboard can still be explored.
+If live capture cannot start (for example, without administrator rights), NetWatch says so and switches to sample data, so every page can still be explored.
 
-> [!NOTE]
-> NetWatch is designed for educational, cybersecurity learning, and portfolio purposes. It is not intended to replace a production-grade IDS or SIEM platform.
-
-### At a Glance
-
-| 📡 See | 🚨 Detect | 🛠️ Manage |
-|---|---|---|
-| Live traffic, per-minute history, devices with names and manufacturers, and the domains they visit | TCP and UDP port scans, SYN and ICMP floods, high DNS traffic, and ARP spoofing | Alert history, thresholds from a settings page, CSV and PCAP export, and automatic cleanup |
+<br clear="right">
 
 ---
 
@@ -63,31 +72,59 @@ pip install -r requirements.txt
 python app.py
 ```
 
-Then open **http://127.0.0.1:5000**. Live capture usually needs administrator rights (and [Npcap](https://npcap.com/) on Windows); without them NetWatch starts in sample data mode, so you can still explore every page. See [Installation](#-installation) for details.
+Then open **http://127.0.0.1:5000**. Live capture usually needs administrator rights (and [Npcap](https://npcap.com/) on Windows); see [Installation](#-installation) for details.
 
 ---
 
-## 📌 Contents
+## ✨ Features
 
-- [Quick Start](#-quick-start)
-- [Screenshots](#-screenshots)
-- [Key Features](#-key-features)
-- [Application Pages](#-application-pages)
-- [How It Works](#%EF%B8%8F-how-it-works)
-- [Detection Rules](#-detection-rules)
-- [Detection Accuracy](#-detection-accuracy)
-- [Domains and Devices](#-domains-and-devices)
-- [Installation](#-installation)
-- [Configuration](#-configuration)
-- [Development](#-development)
-- [Security and Privacy](#-security-and-privacy)
-- [Limitations](#%EF%B8%8F-limitations)
-- [Future Improvements](#-future-improvements)
-- [Versions](#-versions)
-- [Author](#%E2%80%8D-author)
-- [License](#-license)
+<table>
+  <tr>
+    <td width="50%" valign="top">
 
-📚 Detailed documentation is in the [`docs/`](docs/README.md) folder.
+### 📡 See your network
+- **Live dashboard** with TCP, UDP and ICMP counters, top IPs and ports, updated every second
+- **Device list** with names from DHCP and mDNS, manufacturers from the MAC address, and private MAC detection
+- **Domains** each device connects to, from DNS, HTTPS server names (SNI) and HTTP Host headers
+- **Traffic history** per minute for the last 15 minutes up to 24 hours
+- **Packet search** by IP, protocol, port and time
+
+</td>
+    <td width="50%" valign="top">
+
+### 🚨 Catch suspicious traffic
+- **TCP and UDP port scans** per target device
+- **SYN floods**, including floods from spoofed addresses
+- **ICMP floods** (replies and errors are not counted)
+- **High DNS traffic**, a sign of tunneling or malware
+- **ARP spoofing** of the router or other devices
+- **Measured accuracy** with labeled attack and normal scenarios, and replay of your own PCAP files
+
+</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+
+### 🛠️ Stay in control
+- **Settings page** for thresholds, trusted devices and data retention, applied without a restart
+- **Alert history** with filters and a "mark as seen" status; the menu shows unseen alerts
+- **CSV and PCAP export**, ready for spreadsheets and Wireshark
+- **Automatic cleanup** of old records, then the database file is compacted
+- **Health check** at `/api/health` for scripts and monitoring tools
+
+</td>
+    <td width="50%" valign="top">
+
+### 🧪 Built to last
+- **Separate capture process** that is restarted if it crashes
+- **Versioned database migrations** with a backup before every upgrade
+- **130 tests**, about 90% coverage, and type checking with mypy
+- **CI on every push:** formatting, lint, types, tests, coverage and a weekly dependency vulnerability scan
+- **Local-only by design:** Host checks, CSRF protection and a strict Content-Security-Policy
+
+</td>
+  </tr>
+</table>
 
 ---
 
@@ -120,35 +157,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
   </tr>
 </table>
 
-<sub>The Live Dashboard is shown at the top. All screenshots use demo data: the devices, domains, alerts and traffic shown are fictional.</sub>
-
----
-
-## ✨ Key Features
-
-| Feature | Description |
-|---|---|
-| 📡 Live Packet Capture | Captures IPv4, IPv6, and ARP packets with Scapy on a selectable network interface |
-| ⚡ Real-Time Dashboard | Sends live traffic information every second using Flask-SocketIO |
-| 📊 Protocol Statistics | Displays TCP, UDP, ICMP / ICMPv6, and total packet counts |
-| 🕒 Traffic History | Analyzes traffic from the last 15 minutes, 1 hour, 6 hours, or 24 hours |
-| 🔍 Advanced Packet Search | Filters stored packets by IP address, protocol, port, and time |
-| 🌐 Domain Visibility | Shows which domains each device connects to, from DNS lookups, HTTPS server names (SNI), and HTTP Host headers |
-| 🖥️ Device Identification | Names devices from DHCP and mDNS announcements and looks up the manufacturer from the MAC address (offline) |
-| 🚨 Threat Detection | Detects TCP and UDP port scans, SYN floods (including spoofed sources), ICMP floods, high DNS traffic, and ARP spoofing |
-| 🎯 Measured Accuracy | Labeled attack and normal-traffic scenarios measure every rule; your own PCAP captures can be replayed through the same rules |
-| 🔔 Alert History | Filters past alerts by time, severity, type, and source, and marks them as seen; the menu shows the number of unseen alerts |
-| ⚙️ Settings Page | Detection thresholds, trusted devices, and the retention period can be changed in the browser and take effect immediately |
-| 💾 SQLite Storage | Stores packet metadata, alerts, and device information |
-| 📤 CSV Export | Exports packet records and security alerts, protected against spreadsheet formula injection |
-| 📦 PCAP Export | Exports recent raw packets for Wireshark analysis |
-| 🧹 Data Retention | Deletes old records automatically every hour or manually from the Export page, then shrinks the database file |
-| 🩺 Health Check | Capture runs in its own process and is restarted if it crashes; `/api/health` reports capture and database status for scripts and monitoring tools |
-| 🔐 Local Security | Host validation, CSRF protection, and a strict Content-Security-Policy without inline scripts |
-| 🧪 Automated Tests | 130 tests with about 90 % coverage, plus formatting, lint, type (mypy), and dependency vulnerability checks, run automatically with GitHub Actions |
-| 📴 Offline Assets | Uses local Chart.js and Socket.IO files without CDN dependency |
-| 🧾 Rotating Logs | Prevents unlimited log file growth |
-| 🧪 Sample Mode | Provides demonstration data when live capture is unavailable |
+<sub>The Live Dashboard is shown at the top. All screenshots use demo data.</sub>
 
 ---
 
@@ -169,28 +178,27 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 
 ## ⚙️ How It Works
 
+### From packet to alert
+
 ```mermaid
-flowchart TD
-    subgraph Capture[Capture process]
-        NIC([Network interface]) --> Scapy[Scapy packet capture]
-        Scapy --> Monitor[NetworkMonitor<br>live statistics]
-        Monitor --> Detector[ThreatDetector<br>rule-based alerts]
-        Monitor --> Names[Domains and<br>device names]
-        Monitor --> Queue[Pending records]
-        Detector --> Queue
-        Names --> Queue
-    end
-    subgraph Web[Web process]
-        API[Flask pages, JSON API<br>and /api/health]
-        SocketIO[Flask-SocketIO]
-        Settings[Settings page]
-    end
-    Queue -- batch write every second --> DB[(SQLite)]
-    DB --> API
-    Monitor -- live summary --> SocketIO
-    Settings -. thresholds .-> Detector
-    SocketIO --> Browser([Browser dashboard])
-    API --> Browser
+sequenceDiagram
+    autonumber
+    participant N as Network interface
+    participant C as Capture process<br/>Scapy + ThreatDetector
+    participant D as SQLite
+    participant W as Web process<br/>Flask + Socket.IO
+    participant B as Browser
+
+    N->>C: Packet (IPv4, IPv6 or ARP)
+    C->>C: Read metadata, domain and device name
+    C->>C: Check the detection rules
+    C->>D: Write packets, alerts, devices and domains (once per second)
+    W->>C: Ask for the live summary (every second)
+    C-->>W: Counters, top IPs, recent alerts
+    W-->>B: Live update over Socket.IO
+    B->>W: Open a page (history, devices, domains, alerts)
+    W->>D: Query
+    W-->>B: Page and JSON data
 ```
 
 - **Capture runs in its own process.** Scapy captures packets, `ThreatDetector` checks them against the rules, and domains and device names are read from the packets. If the capture process crashes, it is restarted.
@@ -363,20 +371,16 @@ More: [Development](docs/development.md) — coverage, type hints, what the test
 
 ## 🔐 Security and Privacy
 
-- The application listens only on `127.0.0.1`.
-- Requests are accepted only with a `127.0.0.1` or `localhost` Host header. This blocks DNS rebinding attacks that would otherwise let a malicious website read local NetWatch data.
-- Endpoints that change data (cleanup, marking alerts as seen, and saving settings) accept only JSON requests from the local dashboard, which blocks cross-site request forgery (CSRF).
-- Socket.IO connections are restricted to local application addresses.
-- A strict Content-Security-Policy header allows pages to load only local script and style files and connect only to the local server. Inline scripts are not allowed, which limits the impact of cross-site scripting (XSS).
-- Text values in CSV exports that start with `=`, `+`, `-`, or `@` are prefixed with `'`, so spreadsheet programs do not run them as formulas.
-- Additional browser security headers (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`) are enabled.
-- A random secret key is generated on every run unless `NETWATCH_SECRET_KEY` is provided.
-- Packet metadata, device names, and domain history are stored only locally in SQLite and old records are deleted automatically.
-- Domain history shows which websites devices visit. Monitor only networks you own or are authorized to monitor, and inform the people who use them.
-- Recent raw packets are kept only in memory for session-based PCAP export.
-- Log rotation prevents unlimited log file growth.
-- The SQLite database and generated capture files are excluded from Git.
-- Dependencies are pinned and checked for known vulnerabilities with `pip-audit` on every push and once a week. Dependabot opens pull requests for new versions of Python packages and GitHub Actions.
+| | Protection |
+|---|---|
+| 🏠 **Local only** | Listens on `127.0.0.1` and accepts only `127.0.0.1` or `localhost` Host headers, which blocks DNS rebinding attacks from malicious websites. Socket.IO connections are limited to the local dashboard. |
+| 🛡️ **Browser protections** | Data-changing endpoints accept only JSON from the local dashboard (CSRF protection). A strict Content-Security-Policy without inline scripts limits XSS, together with `X-Frame-Options`, `X-Content-Type-Options` and `Referrer-Policy`. |
+| 📄 **Safe exports** | CSV values that start with `=`, `+`, `-` or `@` are prefixed with `'`, so spreadsheet programs do not run them as formulas. |
+| 🔒 **Your data stays yours** | Packet metadata, device names and domain history are stored only in the local SQLite file and deleted automatically after the retention period. Raw packets for PCAP export are kept only in memory. |
+| 📦 **Dependencies** | Pinned versions, checked with `pip-audit` on every push and every week. Dependabot proposes updates. |
+
+> [!IMPORTANT]
+> Domain history shows which websites devices visit. Monitor only networks you own or are authorized to monitor, and inform the people who use them.
 
 ---
 
@@ -397,32 +401,29 @@ More: [Development](docs/development.md) — coverage, type hints, what the test
 
 ---
 
-## 🔮 Future Improvements
+## 🗺️ Roadmap
 
-Ideas for the next versions:
-
-- More detection rules (network sweeps across many devices, suspicious ports)
-- Evaluation with real recorded attack captures in addition to modeled traffic
-- IPv6 device discovery
-- Domain CSV export
-- Recognizing more device types (e.g. NetBIOS names, DHCP vendor class)
-- Desktop or email notifications for critical alerts
-- Docker support
-- Authentication and a production server if the dashboard is exposed to a network
+- [x] Live capture with IPv4, IPv6 and ARP
+- [x] Domain visibility and device identification
+- [x] Settings page with trusted devices
+- [x] Detection accuracy measured with labeled scenarios and PCAP replay
+- [x] Versioned database migrations with backups
+- [x] Capture in a separate process and a health check
+- [x] Type hints, mypy and coverage in CI
+- [ ] Network sweep detection (one source probing many devices)
+- [ ] Evaluation with real recorded attack captures
+- [ ] IPv6 device discovery
+- [ ] Domain CSV export
+- [ ] Desktop or email notifications for critical alerts
+- [ ] Docker image
 
 ---
 
 ## 📝 Versions
 
-NetWatch follows [Semantic Versioning](https://semver.org/). Each release is tagged in Git (for example `v1.0.0`), and the changes are listed in the [changelog](CHANGELOG.md). The running version is printed when NetWatch starts.
+NetWatch follows [Semantic Versioning](https://semver.org/). Each release is tagged in Git (for example `v1.3.0`), and the changes are listed in the [changelog](CHANGELOG.md). The running version is printed when NetWatch starts.
 
 ---
-
-## 👩‍💻 Author
-
-**Betül Altunyuva** · Software Engineering Student
-
-[![GitHub](https://img.shields.io/badge/GitHub-betulaltunyuva-181717?style=flat-square&logo=github)](https://github.com/betulaltunyuva)
 
 ## 📄 License
 
@@ -430,9 +431,24 @@ This project is licensed under the [MIT License](LICENSE).
 
 ---
 
+## 👩‍💻 Developer
+
 <div align="center">
 
-Developed for learning, network analysis, and cybersecurity practice.
+<img src="images/logo.svg" width="90" alt="NetWatch logo">
+
+**Betül Altunyuva**
+
+Software Engineering Student · Cybersecurity and AI applications
+
+<a href="https://betulaltunyuva.github.io/react-typescript-web-lab/"><img src="https://img.shields.io/badge/Portfolio-0284C7?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Portfolio"></a>
+<a href="https://www.linkedin.com/in/bet%C3%BCl-altunyuva-1a2230295"><img src="https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white" alt="LinkedIn"></a>
+<a href="https://github.com/betulaltunyuva"><img src="https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub"></a>
+
+<br>
+<br>
+
+### 🛡️ Watch your network. Understand your traffic. Catch what does not belong.
 
 ⭐ If you find the project useful, consider giving it a star.
 
