@@ -144,9 +144,9 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 | 📤 CSV Export | Exports packet records and security alerts, protected against spreadsheet formula injection |
 | 📦 PCAP Export | Exports recent raw packets for Wireshark analysis |
 | 🧹 Data Retention | Deletes old records automatically every hour or manually from the Export page, then shrinks the database file |
-| 🩺 Capture Health Check | Detects capture failures and skips malformed packets without stopping |
+| 🩺 Health Check | Capture runs in its own process and is restarted if it crashes; `/api/health` reports capture and database status for scripts and monitoring tools |
 | 🔐 Local Security | Host validation, CSRF protection, and a strict Content-Security-Policy without inline scripts |
-| 🧪 Automated Tests | 108 tests plus formatting, lint, and dependency vulnerability checks, run automatically with GitHub Actions |
+| 🧪 Automated Tests | 118 tests plus formatting, lint, and dependency vulnerability checks, run automatically with GitHub Actions |
 | 📴 Offline Assets | Uses local Chart.js and Socket.IO files without CDN dependency |
 | 🧾 Rotating Logs | Prevents unlimited log file growth |
 | 🧪 Sample Mode | Provides demonstration data when live capture is unavailable |
@@ -172,22 +172,29 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 
 ```mermaid
 flowchart TD
-    NIC([Network interface]) --> Scapy[Scapy packet capture]
-    Scapy --> Monitor[NetworkMonitor<br>live statistics]
-    Monitor --> Detector[ThreatDetector<br>rule-based alerts]
-    Monitor --> Names[Domains and<br>device names]
-    Settings[Settings page] -. thresholds .-> Detector
-    Monitor --> Queue[Pending records]
-    Detector --> Queue
-    Names --> Queue
+    subgraph Capture[Capture process]
+        NIC([Network interface]) --> Scapy[Scapy packet capture]
+        Scapy --> Monitor[NetworkMonitor<br>live statistics]
+        Monitor --> Detector[ThreatDetector<br>rule-based alerts]
+        Monitor --> Names[Domains and<br>device names]
+        Monitor --> Queue[Pending records]
+        Detector --> Queue
+        Names --> Queue
+    end
+    subgraph Web[Web process]
+        API[Flask pages, JSON API<br>and /api/health]
+        SocketIO[Flask-SocketIO]
+        Settings[Settings page]
+    end
     Queue -- batch write every second --> DB[(SQLite)]
-    Monitor -- live updates --> SocketIO[Flask-SocketIO]
-    DB --> API[Flask pages and JSON API]
+    DB --> API
+    Monitor -- live summary --> SocketIO
+    Settings -. thresholds .-> Detector
     SocketIO --> Browser([Browser dashboard])
     API --> Browser
 ```
 
-1. Scapy captures packets visible to the selected network interface.
+1. Packet capture runs in its own process, separate from the web server. Capture, detection, and database writes happen there; the web process asks it for the live summary and sends it new settings. If the capture process crashes, it is restarted (up to three times in ten minutes). Scapy captures packets visible to the selected network interface.
 2. `NetworkMonitor` extracts packet metadata from IPv4, IPv6, and ARP packets.
 3. Live TCP, UDP, ICMP, and total packet statistics are calculated.
 4. `DomainExtractor` reads domain names and `device_identity` reads device name announcements from the packets.
@@ -403,7 +410,8 @@ Netwatch/
 │       └── security.yml       # pip-audit on every push and every Monday
 │
 ├── alert_manager.py           # Alert filters and seen status
-├── app.py                     # create_app(), routes, security, live update loop
+├── app.py                     # create_app(), routes, health check, security, live update loop
+├── capture_process.py         # Runs packet capture in its own process
 ├── config.py                  # All settings, read from NETWATCH_* variables
 ├── database.py                # SQLite connection, history, cleanup
 ├── migrations.py              # Versioned schema upgrades with backups
@@ -457,6 +465,7 @@ Netwatch/
     ├── support.py             # Temporary database and test app helpers
     ├── test_alerts.py
     ├── test_app.py
+    ├── test_capture_process.py
     ├── test_database.py
     ├── test_detector.py
     ├── test_device_identity.py
@@ -568,6 +577,7 @@ NetWatch is configured with environment variables:
 | `NETWATCH_LOG_DIR` | `logs/` | Folder where the rotating log file is written |
 | `NETWATCH_SECRET_KEY` | Random per run | Fixed Flask secret key |
 | `NETWATCH_DEBUG` | `0` | Set to `1` to enable Flask debug mode |
+| `NETWATCH_CAPTURE_PROCESS` | `1` | Set to `0` to capture packets inside the web server process instead of a separate process |
 | `NETWATCH_<SETTING>` | See [Custom Thresholds](#custom-thresholds) | Detection thresholds |
 
 Example for Windows PowerShell:
@@ -584,6 +594,28 @@ Available interface names can be listed with:
 python -c "from scapy.all import get_if_list; print(get_if_list())"
 ```
 
+### Health Check
+
+`http://127.0.0.1:5000/api/health` reports whether NetWatch is working. It returns HTTP `200` when everything is fine (`"status": "ok"`) or usable with warnings (`"degraded"`, for example sample data instead of live capture), and HTTP `503` with `"status": "error"` when packet capture is not running or the database cannot be read.
+
+```json
+{
+  "status": "ok",
+  "version": "1.1.0",
+  "problems": [],
+  "warnings": [],
+  "capture": { "mode": "live", "total_packets": 54, "seconds_since_last_packet": 0.0,
+               "process": { "separate": true, "running": true, "restarts": 0 } },
+  "database": { "ok": true, "schema_version": 2, "expected_schema_version": 2 }
+}
+```
+
+Scripts and monitoring tools can check it, for example:
+
+```powershell
+(Invoke-WebRequest http://127.0.0.1:5000/api/health).Content
+```
+
 ---
 
 ## 🧪 Running Tests
@@ -597,7 +629,7 @@ python -m unittest discover -s tests -v
 Expected result:
 
 ```text
-Ran 108 tests
+Ran 118 tests
 
 OK
 ```
@@ -632,6 +664,7 @@ pip-audit -r requirements.txt     # known vulnerabilities in dependencies
 | Packet capture | Sample mode, batch database writes, capture failure detection, malformed packets, IPv6 and ICMPv6 processing, ICMP replies and errors, detection by capture time, ARP alerts, collecting domains and device names |
 | Domain visibility | Domain validation, TLS SNI parsing, split ClientHello reassembly, HTTP Host header, DNS queries, aggregation, filters, cleanup |
 | Alerts | Time, severity, type, status, and text filters, marking alerts as seen, migration of older databases |
+| Capture process | Capture runs in a separate process, settings reach it, its log lines reach the main log, a crashed process is restarted with its settings, stopping ends it; the health check for live, sample, stopped capture and an unreadable database |
 | Isolation | No files opened on import, no default database, separate detector per app, configuration from environment variables |
 | Release | The version is the same in the code, `pyproject.toml`, and the changelog; pinned requirements match the project dependencies; CI installs tools from the requirements files |
 | Settings | Saving, range validation, applying to the running detector, keeping values after restart, reset to environment or defaults, trusted device validation and storage |

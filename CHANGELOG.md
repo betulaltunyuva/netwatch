@@ -6,6 +6,21 @@ All notable changes to NetWatch are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `/api/health` reports packet capture, the capture process and the
+  database, with HTTP 503 when NetWatch is not working.
+
+### Changed
+
+- Packet capture, detection and database writes run in their own process
+  (`capture_process.py`), so serving pages does not compete with capture,
+  and a crash in capture does not stop the web server. A crashed capture
+  process is restarted with the current settings, up to three times in ten
+  minutes. `NETWATCH_CAPTURE_PROCESS=0` keeps everything in one process.
+- Log lines from the capture process are written to the same log file by the
+  main process.
+
 ## [1.1.0] - 2026-12-20
 
 ### Added
