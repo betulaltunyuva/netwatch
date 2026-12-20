@@ -6,6 +6,23 @@ All notable changes to NetWatch are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Network sweep detection** (`NETWORK_SWEEP`): one source probing 20
+  different local devices within 15 seconds with ARP requests, pings, TCP SYN
+  or UDP to service ports, as `nmap -sn`, `fping` or an SMB worm does. Replies
+  and internet addresses are not counted. Both thresholds can be changed on
+  the Settings page.
+- ARP requests are now analyzed (before, only ARP replies were checked).
+- Six new evaluation scenarios: three sweeps that are detected, a very slow
+  sweep that is a known miss, and two normal scenarios (a router refreshing
+  35 devices, a smart home hub polling 15 devices) that stay quiet.
+
+### Changed
+
+- ICMP floods are counted per target device, so a ping sweep is reported as a
+  sweep, not as a flood.
+
 ## [1.3.0] - 2026-12-20
 
 ### Added

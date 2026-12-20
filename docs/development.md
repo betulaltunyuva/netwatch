@@ -19,7 +19,7 @@ python -m unittest discover -s tests -v
 Expected result:
 
 ```text
-Ran 130 tests
+Ran 140 tests
 
 OK
 ```
@@ -68,7 +68,7 @@ Coverage includes the code that runs in the capture child process (`concurrency 
 | Web application | Pages, JSON API endpoints, security headers, Host header validation, CSRF protection of the cleanup, alert, and settings endpoints, templates without inline scripts |
 | Database | Packet search, CSV export, device tracking, retention cleanup, database compaction and size, device packet counters, filling empty history minutes |
 | Database upgrades | New databases get the latest version, every earlier schema upgrades with its data to the same schema as a new database, backups, rollback of a failed step, refusing newer databases, the unseen-alerts index |
-| Threat detection | TCP and UDP port scans (without false alarms from DNS replies or many servers), SYN floods from one or spoofed sources, ICMP floods without counting replies, DNS traffic, ARP spoofing, trusted devices, thresholds from environment variables, memory cleanup |
+| Threat detection | TCP and UDP port scans (without false alarms from DNS replies or many servers), network sweeps with ARP, ICMP, TCP and UDP probes (not replies, internet or broadcast addresses, or ARP probes), SYN floods from one or spoofed sources, ICMP floods without counting replies, DNS traffic, ARP spoofing, trusted devices, thresholds from environment variables, memory cleanup |
 | Detection accuracy | Every evaluation scenario has its expected result, attacks raise only the expected alert, saved PCAPs replay with the same alerts |
 | Packet search | Port, protocol, IP and time filters, whole-minute time ranges, invalid values ignored, values passed as SQL parameters |
 | Packet capture | Sample mode, batch database writes, capture failure detection, malformed packets, IPv6 and ICMPv6 processing, ICMP replies and errors, detection by capture time, ARP alerts, collecting domains and device names |

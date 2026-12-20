@@ -9,12 +9,13 @@ NetWatch uses lightweight rule-based threat detection.
 | Port Scan | 15 different TCP ports on the same device within 10 seconds | High |
 | UDP Port Scan | 10 different UDP service ports (1–1023) on the same device within 10 seconds | High |
 | SYN Flood | 100 SYN packets to the same service (IP and port) within 5 seconds, from one source or from at least 20 different (possibly spoofed) addresses | Critical |
-| ICMP Flood | 50 ICMP requests within 10 seconds (replies and error messages are not counted) | High |
+| ICMP Flood | 50 ICMP requests to the same device within 10 seconds (replies and error messages are not counted) | High |
 | High DNS Traffic | 100 DNS packets within 10 seconds | Medium |
+| Network Sweep | 20 different local devices probed by one source within 15 seconds (ARP requests, pings, TCP SYN, or UDP to service ports) | High |
 | ARP Spoofing | The same IP address is announced with a different MAC address within 5 minutes | High |
 | Alert Cooldown | Prevents the same alert from repeating for 30 seconds | — |
 
-Both IPv4 and IPv6 traffic is analyzed (ICMPv6 is counted as ICMP). The scan rules count ports per target device, so a program that connects to many different servers (a browser, a torrent client) is not a scan. The UDP rule counts only well-known service ports, so DNS replies and other answers sent to random high ports do not trigger it. Longer gaps between MAC changes are treated as normal DHCP address reassignment, not ARP spoofing. Rules use each packet's capture time, so a burst that is processed late is still judged by when it happened.
+Both IPv4 and IPv6 traffic is analyzed (ICMPv6 is counted as ICMP). The scan rules count ports per target device, so a program that connects to many different servers (a browser, a torrent client) is not a scan. The UDP rule counts only well-known service ports, so DNS replies and other answers sent to random high ports do not trigger it. A port scan looks at many ports of one device; a network sweep looks at many devices, usually on one or a few ports, the way `nmap -sn`, `fping`, or a worm looking for open SMB shares does. Only probes count (replies do not), and only local addresses (`10.x`, `172.16–31.x`, `192.168.x`, link-local, and IPv6 unique local addresses), so a browser connecting to many websites is not a sweep. ARP address-conflict probes and announcements are ignored. Longer gaps between MAC changes are treated as normal DHCP address reassignment, not ARP spoofing. Rules use each packet's capture time, so a burst that is processed late is still judged by when it happened.
 
 ## Trusted Devices
 
@@ -44,6 +45,8 @@ python app.py
 | `ICMP_FLOOD_PACKET_LIMIT` | 50 | packets |
 | `DNS_TRAFFIC_WINDOW` | 10 | seconds |
 | `DNS_PACKET_LIMIT` | 100 | packets |
+| `SWEEP_WINDOW` | 15 | seconds |
+| `SWEEP_HOST_LIMIT` | 20 | devices |
 | `ALERT_COOLDOWN` | 30 | seconds |
 | `ARP_SPOOF_WINDOW` | 300 | seconds |
 

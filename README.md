@@ -5,7 +5,7 @@
 <br>
 <br>
 
-**A local network monitor that captures traffic, recognizes your devices and the domains they visit, and warns you about port scans, floods and ARP spoofing in real time.**
+**A local network monitor that captures traffic, recognizes your devices and the domains they visit, and warns you about port scans, network sweeps, floods and ARP spoofing in real time.**
 
 <br>
 
@@ -34,10 +34,10 @@
 
 <table align="center">
 <tr>
-<td align="center" width="20%"><h2>8 / 9</h2>attacks detected<br><sub>in labeled scenarios</sub></td>
-<td align="center" width="20%"><h2>6</h2>detection rules<br><sub>scans, floods, ARP spoofing</sub></td>
+<td align="center" width="20%"><h2>11 / 13</h2>attacks detected<br><sub>in labeled scenarios</sub></td>
+<td align="center" width="20%"><h2>7</h2>detection rules<br><sub>scans, sweeps, floods, ARP spoofing</sub></td>
 <td align="center" width="20%"><h2>3</h2>domain sources<br><sub>DNS · TLS SNI · HTTP</sub></td>
-<td align="center" width="20%"><h2>130</h2>automated tests<br><sub>~90% coverage, typed with mypy</sub></td>
+<td align="center" width="20%"><h2>140</h2>automated tests<br><sub>~90% coverage, typed with mypy</sub></td>
 <td align="center" width="20%"><h2>0</h2>cloud services<br><sub>all data stays local</sub></td>
 </tr>
 </table>
@@ -94,6 +94,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 
 ### 🚨 Catch suspicious traffic
 - **TCP and UDP port scans** per target device
+- **Network sweeps** that probe many local devices (`nmap -sn`, ping sweeps, worms)
 - **SYN floods**, including floods from spoofed addresses
 - **ICMP floods** (replies and errors are not counted)
 - **High DNS traffic**, a sign of tunneling or malware
@@ -118,7 +119,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 ### 🧪 Built to last
 - **Separate capture process** that is restarted if it crashes
 - **Versioned database migrations** with a backup before every upgrade
-- **130 tests**, about 90% coverage, and type checking with mypy
+- **140 tests**, about 90% coverage, and type checking with mypy
 - **CI on every push:** formatting, lint, types, tests, coverage and a weekly dependency vulnerability scan
 - **Local-only by design:** Host checks, CSRF protection and a strict Content-Security-Policy
 
@@ -260,8 +261,9 @@ Packet, alert, and domain tables are indexed by time and address. The schema ver
 | Port Scan | 15 different TCP ports on the same device within 10 seconds | High |
 | UDP Port Scan | 10 different UDP service ports (1–1023) on the same device within 10 seconds | High |
 | SYN Flood | 100 SYN packets to the same service (IP and port) within 5 seconds, from one source or from at least 20 different (possibly spoofed) addresses | Critical |
-| ICMP Flood | 50 ICMP requests within 10 seconds (replies and error messages are not counted) | High |
+| ICMP Flood | 50 ICMP requests to the same device within 10 seconds (replies and error messages are not counted) | High |
 | High DNS Traffic | 100 DNS packets within 10 seconds | Medium |
+| Network Sweep | 20 different local devices probed by one source within 15 seconds (ARP, ping, TCP SYN, or UDP) | High |
 | ARP Spoofing | The same IP address is announced with a different MAC address within 5 minutes | High |
 | Alert Cooldown | Prevents the same alert from repeating for 30 seconds | — |
 
@@ -271,15 +273,15 @@ Both IPv4 and IPv6 traffic is analyzed. Busy devices such as a Pi-hole can be ma
 
 ## 🎯 Detection Accuracy
 
-The rules are measured, not just described. The [`evaluation/`](evaluation/) folder replays 18 labeled scenarios through the same packet pipeline as live capture, using the default thresholds: attacks modeled on nmap, hping3, arpspoof and a DNS tunnel, and normal traffic such as web browsing, QUIC video, a Windows PC joining the network, BitTorrent and a speed test.
+The rules are measured, not just described. The [`evaluation/`](evaluation/) folder replays 24 labeled scenarios through the same packet pipeline as live capture, using the default thresholds: attacks modeled on nmap, hping3, fping, arpspoof, an SMB worm and a DNS tunnel, and normal traffic such as web browsing, QUIC video, a Windows PC joining the network, BitTorrent, a speed test, a router refreshing its devices and a smart home hub.
 
 | Metric | Result |
 |---|---|
-| Attacks detected | **8 / 9** |
-| Normal scenarios with a false alarm (default settings) | **1 / 8** |
+| Attacks detected | **11 / 13** |
+| Normal scenarios with a false alarm (default settings) | **1 / 10** |
 | Extra or wrongly attributed alerts during attacks | **0** |
 
-The miss is a very slow nmap scan (one port every 15 seconds); the false alarm is a Pi-hole, which goes away once it is added to Trusted Devices. The first measurement found five problems in the rules, which are now fixed. See the [full results](evaluation/RESULTS.md) and [how the scenarios are built and what the numbers do not mean](evaluation/README.md).
+The two misses are very slow scans (one port every 15 seconds, one device every 3 seconds); the false alarm is a Pi-hole, which goes away once it is added to Trusted Devices. The first measurement found five problems in the rules, which are now fixed. See the [full results](evaluation/RESULTS.md) and [how the scenarios are built and what the numbers do not mean](evaluation/README.md).
 
 ```bash
 python -m evaluation.evaluate                     # print the results
@@ -328,7 +330,7 @@ Netwatch/
 ├── config.py               # Settings from NETWATCH_* variables, version
 ├── evaluation/             # Labeled scenarios, PCAP replay, accuracy results
 ├── templates/  static/     # Pages, styles, scripts, bundled Chart.js and Socket.IO
-├── tests/                  # 130 tests and old database schemas
+├── tests/                  # 140 tests and old database schemas
 ├── docs/                   # Detailed documentation
 └── pyproject.toml          # Version, dependencies, Ruff, mypy, coverage
 ```
@@ -440,7 +442,7 @@ More: [all variables and the health check](docs/configuration.md)
 
 ```bash
 pip install -r requirements-dev.txt
-python -m unittest discover -s tests -v    # 130 tests
+python -m unittest discover -s tests -v    # 140 tests
 ruff format --check . && ruff check .      # formatting and lint
 mypy                                       # type check
 ```
@@ -472,7 +474,7 @@ More: [Development](docs/development.md) — coverage, type hints, what the test
 - Administrator or root permissions may be required for packet capture.
 - Encrypted traffic payloads are not decrypted.
 - Threat detection is rule-based and may produce false positives. The [measured results](evaluation/RESULTS.md) come from modeled traffic, not real captures.
-- Advanced attacks may not be detected, including very slow scans and scans that touch only a few ports on each of many devices.
+- Advanced attacks may not be detected, including very slow scans and sweeps that stay under the thresholds, and sweeps of internet addresses (only local devices are counted).
 - Packet capture runs in Python with Scapy, which can miss packets on very busy networks (roughly thousands of packets per second). NetWatch is suited to home and lab networks, not high-speed links.
 - Device discovery currently supports IPv4 devices only.
 - Domains of other devices are only visible when NetWatch runs on a router, gateway, or mirrored switch port.
@@ -492,7 +494,7 @@ More: [Development](docs/development.md) — coverage, type hints, what the test
 - [x] Versioned database migrations with backups
 - [x] Capture in a separate process and a health check
 - [x] Type hints, mypy and coverage in CI
-- [ ] Network sweep detection (one source probing many devices)
+- [x] Network sweep detection (one source probing many devices)
 - [ ] Evaluation with real recorded attack captures
 - [ ] IPv6 device discovery
 - [ ] Domain CSV export

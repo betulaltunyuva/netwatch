@@ -46,12 +46,12 @@
 
   <!-- chips -->
   <g font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="700">
-    <rect x="60" y="256" width="196" height="32" rx="16" fill="#ffffff" fill-opacity="0.12" stroke="#ffffff" stroke-opacity="0.45"/>
-    <text x="158" y="277" text-anchor="middle" fill="#ffffff">8 / 9 attacks detected</text>
-    <rect x="268" y="256" width="150" height="32" rx="16" fill="#ffffff" fill-opacity="0.12" stroke="#ffffff" stroke-opacity="0.45"/>
-    <text x="343" y="277" text-anchor="middle" fill="#ffffff">IPv4 · IPv6 · ARP</text>
-    <rect x="430" y="256" width="160" height="32" rx="16" fill="#ffffff" fill-opacity="0.12" stroke="#ffffff" stroke-opacity="0.45"/>
-    <text x="510" y="277" text-anchor="middle" fill="#ffffff">Runs 100% locally</text>
+    <rect x="60" y="256" width="212" height="32" rx="16" fill="#ffffff" fill-opacity="0.12" stroke="#ffffff" stroke-opacity="0.45"/>
+    <text x="166" y="277" text-anchor="middle" fill="#ffffff">11 / 13 attacks detected</text>
+    <rect x="284" y="256" width="150" height="32" rx="16" fill="#ffffff" fill-opacity="0.12" stroke="#ffffff" stroke-opacity="0.45"/>
+    <text x="359" y="277" text-anchor="middle" fill="#ffffff">IPv4 · IPv6 · ARP</text>
+    <rect x="446" y="256" width="160" height="32" rx="16" fill="#ffffff" fill-opacity="0.12" stroke="#ffffff" stroke-opacity="0.45"/>
+    <text x="526" y="277" text-anchor="middle" fill="#ffffff">Runs 100% locally</text>
   </g>
 
   <!-- mini dashboard -->

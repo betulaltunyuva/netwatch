@@ -50,6 +50,8 @@ a fixed seed, so every run gives the same numbers.
 | ICMP ping flood, with the victim replying | A Pi-hole forwarding DNS at a busy hour |
 | ARP spoofing of the router | A BitTorrent client connecting to peers |
 | DNS tunnel / exfiltration | Uptime monitor, DHCP address reuse, speed test |
+| Host discovery with ARP (`nmap -sn`), a ping sweep (`fping -g`), and a very slow sweep | A router refreshing 35 devices with ARP |
+| A worm trying SMB (port 445) on 100 local addresses | A smart home hub polling 15 devices |
 
 ## What the Numbers Do Not Mean
 
@@ -60,7 +62,7 @@ a fixed seed, so every run gives the same numbers.
   at once; a busy device may cross a threshold that no single scenario does.
 - Results are for the **default thresholds**. Changing them on the Settings
   page moves the balance between missed attacks and false alarms.
-- 18 scenarios are a small sample. They are chosen to cover each rule and the
+- 24 scenarios are a small sample. They are chosen to cover each rule and the
   everyday traffic most likely to trip it, not to estimate real-world rates.
 
 ## Known Misses
@@ -68,6 +70,7 @@ a fixed seed, so every run gives the same numbers.
 | Scenario | Why | What you can do |
 |---|---|---|
 | Very slow nmap scan (`-T1`, one port every 15 s) | Only one port falls inside the 10-second port scan window. | Raise **Port scan time window** (e.g. to 600 seconds) if slow scans matter to you; it costs a little memory per source. |
+| Very slow host discovery (one device every 3 s) | Only 5 devices fall inside the 15-second sweep window. | Raise **Network sweep time window** if slow sweeps matter to you. |
 | Pi-hole at a busy hour, default settings | 15 DNS queries per second is above the 10 per second limit, and it is real traffic. | Add the Pi-hole to **Trusted Devices** on the Settings page. The next row of the results shows that this removes the alarm. |
 
 ## What the First Measurement Changed
@@ -92,3 +95,19 @@ judged by when it really happened.
 | Attacks detected | 7 / 9 | 8 / 9 |
 | Normal scenarios with a false alarm (default settings) | 2 / 8 | 1 / 8 |
 | Extra or wrongly attributed alerts during attacks | 2 | 0 |
+
+## Network Sweep Rule
+
+The network sweep rule was added later and measured the same way, with three
+sweeps that are detected, one very slow sweep that is a known miss, and two
+normal scenarios that probe many local devices without being a sweep. The
+measurement found one problem: a ping sweep also raised an **ICMP flood**,
+because the flood rule counted pings from one source to any device. ICMP
+floods are now counted **per target device**, like the other flood and scan
+rules.
+
+| | Before the rule | After |
+|---|---|---|
+| Attacks detected | 8 / 9 | 11 / 13 |
+| Normal scenarios with a false alarm (default settings) | 1 / 8 | 1 / 10 |
+| Extra or wrongly attributed alerts during attacks | 0 | 0 |
