@@ -112,6 +112,17 @@ class ThreatDetector:
 
         self.last_state_cleanup = time()
 
+    def get_settings(self):
+        """
+        Değiştirilebilir eşikleri ve güvenilir cihazları döndürür.
+        Ayrı süreçteki dedektöre göndermek için kullanılır.
+        """
+
+        settings = {name: getattr(self, name) for name in self.CONFIGURABLE_SETTINGS}
+        settings["trusted_ips"] = sorted(self.trusted_ips)
+
+        return settings
+
     def reset_settings(self):
         """
         Eşikleri varsayılan değerlere, ardından varsa

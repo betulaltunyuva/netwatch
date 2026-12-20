@@ -113,6 +113,9 @@ class NetworkMonitor:
         self.last_database_flush = monotonic()
         self.last_updated = datetime.now()
 
+        # Son paketin geldiği an (Unix zamanı); sağlık kontrolü için.
+        self.last_packet_time = None
+
     def start(self):
         """Paket yakalamayı arka planda başlatır."""
 
@@ -336,6 +339,8 @@ class NetworkMonitor:
         yakalamayı tamamen durdurur. Bu yüzden tek bir
         bozuk paket yalnızca günlüğe yazılır ve atlanır.
         """
+
+        self.last_packet_time = time()
 
         try:
             self.handle_packet(packet)
@@ -727,6 +732,79 @@ class NetworkMonitor:
 
         with self.lock:
             return [packet.copy() for packet in self.raw_packets]
+
+    def export_capture_pcap(self):
+        """
+        Bellekteki paketleri PCAP olarak döndürür:
+        (dosya baytları, dosya adı) veya paket yoksa None.
+
+        Baytlar döndürülür; böylece sonuç ayrı bir süreçten
+        de gönderilebilir.
+        """
+
+        from export_manager import create_pcap_export
+
+        export_result = create_pcap_export(self.get_capture_packets())
+
+        if export_result is None:
+            return None
+
+        return export_result["buffer"].getvalue(), export_result["filename"]
+
+    def apply_detector_settings(self, values):
+        """
+        Ayarlar sayfasında kaydedilen eşikleri ve güvenilir
+        cihazları dedektöre uygular.
+        """
+
+        for name, value in values.items():
+            if name in ThreatDetector.CONFIGURABLE_SETTINGS:
+                setattr(self.detector, name, int(value))
+
+            elif name == "trusted_ips":
+                self.detector.trusted_ips = set(value)
+
+    def get_health(self):
+        """Paket yakalamanın ve kayıtların durumunu döndürür."""
+
+        self.check_capture_health()
+
+        with self.lock:
+            pending_records = (
+                len(self.pending_packets)
+                + len(self.pending_alerts)
+                + len(self.pending_devices)
+                + len(self.pending_domains)
+                + len(self.pending_hostnames)
+            )
+            total_packets = self.total_packets
+
+        if self.sample_mode:
+            mode = "sample"
+        elif self.running:
+            mode = "live"
+        else:
+            mode = "unavailable"
+
+        seconds_since_last_packet = (
+            round(time() - self.last_packet_time, 1)
+            if self.last_packet_time is not None
+            else None
+        )
+
+        return {
+            "mode": mode,
+            "interface": self.interface or "default",
+            "error": self.capture_error,
+            "total_packets": total_packets,
+            "skipped_packets": self.skipped_packets,
+            "seconds_since_last_packet": seconds_since_last_packet,
+            "pending_records": pending_records,
+            "dropped_records": self.dropped_records,
+            "database_error": self.database_error,
+            "detector_error": self.detector_error,
+            "device_error": self.device_error,
+        }
 
     def get_capture_packet_count(self):
         """

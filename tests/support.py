@@ -70,6 +70,13 @@ def create_test_app(test, monitor=None):
 
     config = NetWatchConfig(data_dir=data_dir, log_dir=None, secret_key="test")
 
+    # Testler ayrı yakalama süreci başlatmaz; monitör aynı süreçte
+    # çalışır ve hiç başlatılmaz (paket yakalanmaz).
+    if monitor is None:
+        from sniffer import NetworkMonitor
+
+        monitor = NetworkMonitor()
+
     app = create_app(config, monitor=monitor)
     app.config["TESTING"] = True
 

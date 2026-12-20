@@ -2,7 +2,7 @@ import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from migrations import migrate
+from migrations import SCHEMA_VERSION, migrate
 
 # Veritabanı dosyasının yolu. İçe aktarırken hiçbir
 # dosya açılmaz; uygulama create_app() içinde,
@@ -543,6 +543,43 @@ def normalize_retention_days(days):
         days = 30
 
     return max(1, min(days, 365))
+
+
+def get_database_health():
+    """
+    Veritabanının açılıp okunabildiğini ve şema sürümünün
+    bu NetWatch ile uyumlu olduğunu kontrol eder.
+    """
+
+    health = {
+        "ok": False,
+        "schema_version": None,
+        "expected_schema_version": SCHEMA_VERSION,
+        "error": None,
+    }
+
+    try:
+        with get_connection() as connection:
+            health["schema_version"] = connection.execute(
+                "PRAGMA user_version"
+            ).fetchone()[0]
+
+            connection.execute("SELECT 1 FROM packets LIMIT 1").fetchall()
+
+    except Exception as error:
+        health["error"] = f"{type(error).__name__}: {error}"
+        return health
+
+    if health["schema_version"] != SCHEMA_VERSION:
+        health["error"] = (
+            f"Schema version {health['schema_version']} does not match "
+            f"the expected version {SCHEMA_VERSION}."
+        )
+        return health
+
+    health["ok"] = True
+
+    return health
 
 
 def get_database_size():

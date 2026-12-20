@@ -48,6 +48,8 @@ class NetWatchConfig:
     debug: bool = False
     # None ise Scapy varsayılan ağ arayüzünü kullanır.
     interface: str | None = None
+    # Paket yakalama web sunucusundan ayrı bir süreçte çalışır.
+    capture_process: bool = True
 
     @property
     def database_path(self) -> Path:
@@ -74,6 +76,7 @@ class NetWatchConfig:
             "port": read_port(environ.get("NETWATCH_PORT")),
             "debug": environ.get("NETWATCH_DEBUG", "0") == "1",
             "interface": environ.get("NETWATCH_INTERFACE", "").strip() or None,
+            "capture_process": environ.get("NETWATCH_CAPTURE_PROCESS", "1") != "0",
         }
 
         secret_key = environ.get("NETWATCH_SECRET_KEY")

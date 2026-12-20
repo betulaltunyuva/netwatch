@@ -1,7 +1,8 @@
 import atexit
 import sqlite3
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from io import BytesIO
 from pathlib import Path
 from time import monotonic
 
@@ -18,11 +19,13 @@ from flask import (
 from flask_socketio import SocketIO
 
 from alert_manager import acknowledge_alerts, get_alerts_data, get_new_alert_count
+from capture_process import CaptureProcess
 from config import NetWatchConfig, __version__
 from database import (
     cleanup_old_records,
     compact_database,
     configure_database,
+    get_database_health,
     get_database_size,
     get_history_data,
     init_database,
@@ -33,7 +36,6 @@ from domain_manager import get_domains_data
 from export_manager import (
     create_alert_csv,
     create_packet_csv,
-    create_pcap_export,
     get_export_information,
 )
 from logger import configure_logging, get_logger
@@ -60,9 +62,12 @@ class NetWatchServices:
     """Bir uygulama örneğinin kullandığı nesneler."""
 
     config: NetWatchConfig
-    monitor: NetworkMonitor
+    # Aynı süreçte çalışan NetworkMonitor veya ayrı süreçteki
+    # yakalamayı yöneten CaptureProcess; arayüzleri aynıdır.
+    monitor: NetworkMonitor | CaptureProcess
     detector: ThreatDetector
     socketio: SocketIO
+    started_at: float = field(default_factory=monotonic)
 
 
 # Sayfalar ve API adresleri. create_app() bu
@@ -89,7 +94,7 @@ def build_content_security_policy(port: int) -> str:
 
 def create_app(
     config: NetWatchConfig | None = None,
-    monitor: NetworkMonitor | None = None,
+    monitor: NetworkMonitor | CaptureProcess | None = None,
 ) -> Flask:
     """
     Bir NetWatch uygulaması oluşturur.
@@ -109,7 +114,11 @@ def create_app(
     init_database()
 
     if monitor is None:
-        monitor = NetworkMonitor(interface=config.interface)
+        if config.capture_process:
+            # Süreç run() içinde başlatılır; burada yalnızca hazırlanır.
+            monitor = CaptureProcess(config)
+        else:
+            monitor = NetworkMonitor(interface=config.interface)
 
     # Ayarlar sayfasında kaydedilmiş tespit eşiklerini uygular.
     try:
@@ -395,6 +404,9 @@ def save_settings_api():
     if not result["saved"]:
         return jsonify(result), 400
 
+    # Ayrı süreçteki dedektör de yeni değerleri alır.
+    get_services().monitor.apply_detector_settings(detector.get_settings())
+
     logger.info("Settings updated from the settings page")
 
     return jsonify({**result, "settings": get_settings_data(detector)})
@@ -409,6 +421,8 @@ def reset_settings_api():
     detector = get_services().detector
 
     reset_settings(detector)
+
+    get_services().monitor.apply_detector_settings(detector.get_settings())
 
     logger.info("Settings reset to defaults")
 
@@ -527,19 +541,86 @@ def export_capture_pcap():
     PCAP dosyası olarak indirir.
     """
 
-    packets = get_services().monitor.get_capture_packets()
-
-    export_result = create_pcap_export(packets)
+    export_result = get_services().monitor.export_capture_pcap()
 
     if export_result is None:
         abort(400, description=("No captured packets are available for PCAP export."))
 
+    pcap_bytes, filename = export_result
+
     return send_file(
-        export_result["buffer"],
+        BytesIO(pcap_bytes),
         mimetype="application/vnd.tcpdump.pcap",
         as_attachment=True,
-        download_name=export_result["filename"],
+        download_name=filename,
     )
+
+
+@main.route("/api/health")
+def health_api():
+    """
+    Uygulamanın durumunu döndürür: paket yakalama, yakalama
+    süreci ve veritabanı. Bir sorun varsa HTTP 503 döner;
+    böylece izleme araçları ve betikler durumu kolayca okur.
+    """
+
+    services = get_services()
+
+    capture = services.monitor.get_health()
+    capture.setdefault("process", {"separate": False})
+
+    database_health = get_database_health()
+
+    problems = []
+
+    if not database_health["ok"]:
+        problems.append(f"Database: {database_health['error']}")
+
+    if capture["mode"] == "unavailable":
+        problems.append(f"Capture: {capture.get('error') or 'not running'}")
+
+    warnings = []
+
+    if capture["mode"] == "sample":
+        warnings.append("Capture: live capture is unavailable, sample data is shown.")
+
+    for key, label in (
+        ("database_error", "Database writes"),
+        ("detector_error", "Detection"),
+        ("device_error", "Device tracking"),
+    ):
+        if capture.get(key):
+            warnings.append(f"{label}: {capture[key]}")
+
+    if capture.get("dropped_records"):
+        warnings.append(f"{capture['dropped_records']} records were dropped.")
+
+    if capture["process"].get("restarts"):
+        warnings.append(
+            f"The capture process was restarted {capture['process']['restarts']} times."
+        )
+
+    status = "error" if problems else "degraded" if warnings else "ok"
+
+    response = jsonify(
+        {
+            "status": status,
+            "version": __version__,
+            "uptime_seconds": round(monotonic() - services.started_at),
+            "problems": problems,
+            "warnings": warnings,
+            "capture": capture,
+            "database": {
+                **database_health,
+                "size_bytes": get_database_size(),
+            },
+        }
+    )
+
+    response.status_code = 503 if problems else 200
+    response.headers["Cache-Control"] = "no-store"
+
+    return response
 
 
 def send_network_updates(app: Flask) -> None:
