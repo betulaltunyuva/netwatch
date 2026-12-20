@@ -15,6 +15,7 @@ NetWatch captures local network traffic, analyzes packet metadata, detects suspi
 ![SQLite](https://img.shields.io/badge/SQLite-Database-003B57?style=for-the-badge&logo=sqlite&logoColor=white)
 [![Tests](https://img.shields.io/github/actions/workflow/status/betulaltunyuva/Netwatch/tests.yml?branch=main&style=for-the-badge&label=Tests&logo=githubactions&logoColor=white)](https://github.com/betulaltunyuva/Netwatch/actions/workflows/tests.yml)
 [![Code style: Ruff](https://img.shields.io/badge/Code%20Style-Ruff-D7FF64?style=for-the-badge&logo=ruff&logoColor=black)](https://docs.astral.sh/ruff/)
+[![Version](https://img.shields.io/github/v/tag/betulaltunyuva/Netwatch?style=for-the-badge&label=Version&color=38BDF8)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge)](LICENSE)
 
 <br>
@@ -85,6 +86,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 - [Security and Privacy](#-security-and-privacy)
 - [Limitations](#%EF%B8%8F-limitations)
 - [Future Improvements](#-future-improvements)
+- [Versions](#-versions)
 - [Author](#%E2%80%8D-author)
 - [License](#-license)
 
@@ -144,7 +146,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 | 🧹 Data Retention | Deletes old records automatically every hour or manually from the Export page, then shrinks the database file |
 | 🩺 Capture Health Check | Detects capture failures and skips malformed packets without stopping |
 | 🔐 Local Security | Host validation, CSRF protection, and a strict Content-Security-Policy without inline scripts |
-| 🧪 Automated Tests | 96 tests plus formatting and lint checks, run automatically with GitHub Actions |
+| 🧪 Automated Tests | 99 tests plus formatting, lint, and dependency vulnerability checks, run automatically with GitHub Actions |
 | 📴 Offline Assets | Uses local Chart.js and Socket.IO files without CDN dependency |
 | 🧾 Rotating Logs | Prevents unlimited log file growth |
 | 🧪 Sample Mode | Provides demonstration data when live capture is unavailable |
@@ -386,8 +388,10 @@ PCAP files can be opened and analyzed using applications such as Wireshark.
 ```text
 Netwatch/
 ├── .github/
+│   ├── dependabot.yml         # Weekly dependency and GitHub Actions updates
 │   └── workflows/
-│       └── tests.yml          # CI: lint, format check, and tests on every push
+│       ├── tests.yml          # CI: lint, format check, and tests on every push
+│       └── security.yml       # pip-audit on every push and every Monday
 │
 ├── alert_manager.py           # Alert filters and seen status
 ├── app.py                     # create_app(), routes, security, live update loop
@@ -403,9 +407,10 @@ Netwatch/
 ├── packet_search.py           # Packet search filters
 ├── settings_manager.py        # Settings page: validation, storage, defaults
 ├── sniffer.py                 # Packet capture and live statistics
-├── requirements.txt
-├── requirements-dev.txt       # Development tools (Ruff)
-├── ruff.toml                  # Formatting and lint settings
+├── pyproject.toml             # Version, dependencies, Ruff settings
+├── requirements.txt           # Exact versions to install
+├── requirements-dev.txt       # Development tools (Ruff, pip-audit)
+├── CHANGELOG.md
 ├── README.md
 │
 ├── evaluation/
@@ -449,6 +454,7 @@ Netwatch/
     ├── test_evaluation.py
     ├── test_hardening.py
     ├── test_isolation.py
+    ├── test_release.py
     ├── test_settings.py
     └── test_sniffer.py
 ```
@@ -579,7 +585,7 @@ python -m unittest discover -s tests -v
 Expected result:
 
 ```text
-Ran 96 tests
+Ran 99 tests
 
 OK
 ```
@@ -598,6 +604,7 @@ To run the same code checks locally:
 pip install -r requirements-dev.txt
 ruff format --check .
 ruff check .
+pip-audit -r requirements.txt     # known vulnerabilities in dependencies
 ```
 
 <details>
@@ -613,6 +620,7 @@ ruff check .
 | Domain visibility | Domain validation, TLS SNI parsing, split ClientHello reassembly, HTTP Host header, DNS queries, aggregation, filters, cleanup |
 | Alerts | Time, severity, type, status, and text filters, marking alerts as seen, migration of older databases |
 | Isolation | No files opened on import, no default database, separate detector per app, configuration from environment variables |
+| Release | The version is the same in the code, `pyproject.toml`, and the changelog; pinned requirements match the project dependencies; CI installs tools from the requirements files |
 | Settings | Saving, range validation, applying to the running detector, keeping values after restart, reset to environment or defaults, trusted device validation and storage |
 | Hardening | CSV formula injection, batch device writes outside the capture thread, pending record limit |
 | Device identification | Manufacturer lookup, private MAC detection, DHCP and mDNS hostnames, device names on the Devices page, this computer |
@@ -636,6 +644,7 @@ ruff check .
 - Recent raw packets are kept only in memory for session-based PCAP export.
 - Log rotation prevents unlimited log file growth.
 - The SQLite database and generated capture files are excluded from Git.
+- Dependencies are pinned and checked for known vulnerabilities with `pip-audit` on every push and once a week. Dependabot opens pull requests for new versions of Python packages and GitHub Actions.
 
 ---
 
@@ -668,6 +677,12 @@ Ideas for the next versions:
 - Desktop or email notifications for critical alerts
 - Docker support
 - Authentication and a production server if the dashboard is exposed to a network
+
+---
+
+## 📝 Versions
+
+NetWatch follows [Semantic Versioning](https://semver.org/). Each release is tagged in Git (for example `v1.0.0`), and the changes are listed in the [changelog](CHANGELOG.md). The running version is printed when NetWatch starts.
 
 ---
 
