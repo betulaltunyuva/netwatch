@@ -14,3 +14,6 @@ exports/*.pcap
 
 # Personal development notes
 GELISTIRMELER.md
+
+# Scenario captures written by python -m evaluation.evaluate --write-pcaps
+evaluation/pcaps/

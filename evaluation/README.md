@@ -1,0 +1,94 @@
+# Detection Evaluation
+
+This folder measures how well NetWatch's detection rules work, instead of
+assuming it. It replays labeled traffic through the same packet pipeline as
+live capture (`NetworkMonitor.process_packet` → `ThreatDetector`) with the
+default thresholds and checks two things:
+
+- **Attacks:** is the expected alert raised, for the right source, and how fast?
+- **Normal traffic:** does everyday home-network activity stay quiet?
+
+The latest results are in **[RESULTS.md](RESULTS.md)**.
+
+## Running It
+
+```powershell
+# Print the report (about 20 seconds, needs no administrator rights)
+python -m evaluation.evaluate
+
+# Regenerate RESULTS.md after changing a rule
+python -m evaluation.evaluate --output evaluation/RESULTS.md
+
+# Save every scenario as a PCAP file you can open in Wireshark
+python -m evaluation.evaluate --write-pcaps evaluation/pcaps
+
+# Run your own capture through the rules
+python -m evaluation.evaluate --replay capture.pcap
+python -m evaluation.evaluate --replay capture.pcap --trusted 192.168.1.5
+```
+
+Nothing is written to the database and no packet is sent to the network.
+`tests/test_evaluation.py` runs every scenario in CI, so a rule change that
+breaks a scenario, or fixes a known miss, fails the tests until the results
+here are updated.
+
+## How the Scenarios Are Built
+
+Each scenario in [`scenarios.py`](scenarios.py) is generated with Scapy and
+models how a known tool or a normal activity behaves on the wire: packet
+types, flags, ports, rates and the replies the other side sends. For example,
+the nmap scans send one SYN per port in nmap's port order and the target
+answers with SYN/ACK or RST; the UDP scan's ICMP replies are rate-limited the
+way Linux does it. Timestamps start from a fixed point and random values use
+a fixed seed, so every run gives the same numbers.
+
+| Attacks | Normal traffic |
+|---|---|
+| nmap SYN scan at default, slow (`-T2`) and very slow (`-T1`) timing | Opening 12 websites |
+| nmap UDP scan (`-sU`) | Video streaming over QUIC (UDP 443) |
+| SYN flood from one source and from spoofed sources | A Windows PC joining the network |
+| ICMP ping flood, with the victim replying | A Pi-hole forwarding DNS at a busy hour |
+| ARP spoofing of the router | A BitTorrent client connecting to peers |
+| DNS tunnel / exfiltration | Uptime monitor, DHCP address reuse, speed test |
+
+## What the Numbers Do Not Mean
+
+- The traffic is **modeled, not recorded**. It follows the documented
+  behavior of each tool, but real networks are noisier. Use `--replay` with
+  your own captures to check your network.
+- Each scenario runs alone. In a real capture the same rules see everything
+  at once; a busy device may cross a threshold that no single scenario does.
+- Results are for the **default thresholds**. Changing them on the Settings
+  page moves the balance between missed attacks and false alarms.
+- 18 scenarios are a small sample. They are chosen to cover each rule and the
+  everyday traffic most likely to trip it, not to estimate real-world rates.
+
+## Known Misses
+
+| Scenario | Why | What you can do |
+|---|---|---|
+| Very slow nmap scan (`-T1`, one port every 15 s) | Only one port falls inside the 10-second port scan window. | Raise **Port scan time window** (e.g. to 600 seconds) if slow scans matter to you; it costs a little memory per source. |
+| Pi-hole at a busy hour, default settings | 15 DNS queries per second is above the 10 per second limit, and it is real traffic. | Add the Pi-hole to **Trusted Devices** on the Settings page. The next row of the results shows that this removes the alarm. |
+
+## What the First Measurement Changed
+
+The first run, on the original 17 scenarios, found five problems. Each one was
+fixed in the rules and is now covered by a test:
+
+| Problem found | Fix |
+|---|---|
+| BitTorrent (40 peers, 40 ports) was reported as a **port scan** | The port scan rule counts ports **per target device**, like the UDP scan rule. |
+| An nmap scan also raised a **SYN flood** | The SYN flood rule counts SYNs **per target service** (IP and port). |
+| In a ping flood the **victim** was reported too, for sending replies | Echo replies and ICMP error messages are not counted. |
+| A SYN flood from **spoofed sources** was missed | A second check counts SYNs to one service from many different addresses. |
+| A Pi-hole raised **high DNS traffic** | New **Trusted Devices** setting. ARP spoofing is still checked for them. |
+
+Detection rules also use the packet's capture time instead of the moment it
+is processed, so a burst that is processed late, or a replayed capture, is
+judged by when it really happened.
+
+| | Before | After |
+|---|---|---|
+| Attacks detected | 7 / 9 | 8 / 9 |
+| Normal scenarios with a false alarm (default settings) | 2 / 8 | 1 / 8 |
+| Extra or wrongly attributed alerts during attacks | 2 | 0 |
