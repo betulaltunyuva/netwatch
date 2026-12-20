@@ -1,4 +1,4 @@
 # Geliştirme araçları (çalıştırmak için gerekmez)
 -r requirements.txt
-ruff==0.14.10
+ruff==0.17.7
 pip-audit==2.10.1
