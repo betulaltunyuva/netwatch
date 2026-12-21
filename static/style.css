@@ -97,6 +97,38 @@ h1 {
 }
 
 
+/* Orta genişlikte düğmeler biraz küçülür; menü
+   böylece tek satırda kalır. */
+@media (max-width: 1100px) {
+    .navigation-buttons {
+        gap: 6px;
+    }
+
+    .navigation-link {
+        padding: 9px 10px;
+        font-size: 13px;
+    }
+}
+
+/* Tablet genişliğinde menü 4 + 4 düzenli bir ızgaradır;
+   ikinci satırda tek başına kalan düğme olmaz. */
+@media (max-width: 900px) and (min-width: 601px) {
+    .page-header > .navigation-buttons {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        width: 100%;
+    }
+
+    .navigation-link {
+        text-align: center;
+    }
+
+    .navigation-buttons .navigation-icon-text {
+        display: inline;
+    }
+}
+
+
 /* Canlı veri durumları */
 .status-badges {
     display: flex;

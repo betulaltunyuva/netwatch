@@ -6,6 +6,14 @@ All notable changes to NetWatch are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The menu stays on one line down to about 1,000 px wide and becomes an even
+  4 + 4 grid on tablets, instead of leaving one or two buttons alone on a
+  second line.
+- The Settings screenshot in the README shows the network sweep thresholds
+  and a trusted device.
+
 ## [1.4.0] - 2026-12-20
 
 ### Added
