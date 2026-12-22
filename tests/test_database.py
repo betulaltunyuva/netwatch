@@ -3,7 +3,13 @@ import unittest
 from datetime import datetime
 
 import database
-from device_manager import get_devices_data, register_device
+from device_manager import (
+    get_devices_data,
+    is_local_ip,
+    register_device,
+    save_device_hostnames,
+    save_devices,
+)
 from export_manager import create_packet_csv
 from packet_search import search_packets
 from tests.support import use_temporary_database
@@ -176,6 +182,141 @@ class DatabaseTests(unittest.TestCase):
                 ("2026-09-12 12:03", 0),
             ],
         )
+
+
+class Ipv6DeviceTests(unittest.TestCase):
+    def setUp(self):
+        use_temporary_database(self)
+
+    def test_only_permanent_local_ipv6_addresses_are_devices(self):
+        local = (
+            "fe80::1c2a:4bff:fe11:2233",
+            "fe80::1%eth0",
+            "fd12:3456::21",
+            "192.168.1.5",
+        )
+        not_local = (
+            "2a02:1810::1234",  # internet (ve geçici privacy) adresleri
+            "2001:db8::1",  # belge adresi
+            "::1",
+            "ff02::1",
+            "::",
+            "8.8.8.8",
+            "127.0.0.1",
+            "not an address",
+        )
+
+        for value in local:
+            with self.subTest(value=value):
+                self.assertTrue(is_local_ip(value))
+
+        for value in not_local:
+            with self.subTest(value=value):
+                self.assertFalse(is_local_ip(value))
+
+    def test_ipv6_addresses_join_the_device_with_the_same_mac(self):
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        laptop = "3c:22:fb:7a:41:0c"
+        sensor = "02:42:ac:11:00:09"
+
+        save_devices(
+            [
+                {
+                    "ip_address": "192.168.1.21",
+                    "mac_address": laptop,
+                    "seen_at": "2026-12-01 10:00:00",
+                },
+                # Büyük harf ve bölge eki aynı adres olarak kaydedilir.
+                {
+                    "ip_address": "FE80::1C2A:4BFF:FE11:2233%eth0",
+                    "mac_address": laptop,
+                    "seen_at": now,
+                },
+                {
+                    "ip_address": "fe80::1c2a:4bff:fe11:2233",
+                    "mac_address": laptop,
+                    "seen_at": now,
+                },
+                {"ip_address": "fd00::21", "mac_address": laptop, "seen_at": now},
+                # Yalnızca IPv6 kullanan cihazın iki adresi tek satır olur.
+                {"ip_address": "fe80::9", "mac_address": sensor, "seen_at": now},
+                {"ip_address": "fd00::9", "mac_address": sensor, "seen_at": now},
+                # MAC adresi bilinmeyen IPv6 adresi kendi satırında kalır.
+                {"ip_address": "fe80::77", "mac_address": None, "seen_at": now},
+                # İnternet adresi kaydedilmez.
+                {
+                    "ip_address": "2a02:1810::1234",
+                    "mac_address": laptop,
+                    "seen_at": now,
+                },
+            ]
+        )
+        save_device_hostnames(
+            [
+                {
+                    "ip_address": "fe80::9",
+                    "mac_address": sensor,
+                    "seen_at": now,
+                    "hostname": "Air-Sensor",
+                    "hostname_source": "mDNS",
+                }
+            ]
+        )
+
+        data = get_devices_data()
+        devices = {device["ip_address"]: device for device in data["devices"]}
+
+        self.assertEqual(data["summary"]["total_devices"], 3)
+        self.assertEqual(set(devices), {"192.168.1.21", "fe80::9", "fe80::77"})
+
+        laptop_row = devices["192.168.1.21"]
+
+        self.assertEqual(
+            sorted(laptop_row["ipv6_addresses"]),
+            ["fd00::21", "fe80::1c2a:4bff:fe11:2233"],
+        )
+        # IPv6 trafiği cihazı çevrimiçi gösterir.
+        self.assertEqual(laptop_row["last_seen"], now)
+        self.assertEqual(laptop_row["status"], "Online")
+        self.assertEqual(laptop_row["first_seen"], "2026-12-01 10:00:00")
+
+        self.assertEqual(devices["fe80::9"]["ipv6_addresses"], ["fd00::9"])
+        self.assertEqual(devices["fe80::9"]["name"], "Air-Sensor")
+        self.assertEqual(devices["fe80::77"]["ipv6_addresses"], [])
+
+    def test_domains_of_ipv6_addresses_are_shown_on_the_device(self):
+        from domain_manager import get_period_start, save_domain_visits
+
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        mac = "3c:22:fb:7a:41:0c"
+
+        save_devices(
+            [
+                {"ip_address": "192.168.1.21", "mac_address": mac, "seen_at": now},
+                {"ip_address": "fe80::21", "mac_address": mac, "seen_at": now},
+            ]
+        )
+        save_domain_visits(
+            [
+                {
+                    "device_ip": address,
+                    "domain": domain,
+                    "source": "DNS",
+                    "period_start": get_period_start(now),
+                    "first_seen": now,
+                    "last_seen": now,
+                    "hit_count": 1,
+                }
+                for address, domain in (
+                    ("192.168.1.21", "example.org"),
+                    ("fe80::21", "example.com"),
+                )
+            ]
+        )
+
+        device = get_devices_data()["devices"][0]
+
+        self.assertEqual(sorted(device["top_domains"]), ["example.com", "example.org"])
 
 
 if __name__ == "__main__":

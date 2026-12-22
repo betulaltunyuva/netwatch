@@ -25,6 +25,12 @@ Visits are stored per device, domain, and hour, so the database does not grow wi
 | Private MAC | Phones and laptops that use a randomized MAC address on each network are marked as *Private (randomized) MAC* |
 | This computer | The computer running NetWatch is recognized by its own IPv4 and IPv6 addresses |
 
+### IPv6 devices
+
+Devices are found from private IPv4 addresses (`10.x`, `172.16–31.x`, `192.168.x`) and from **local IPv6 addresses**: link-local (`fe80::`), which every IPv6 device uses for neighbor discovery, and unique local (`fd00::/8`). A device that uses both appears once: its IPv6 addresses are listed under its IPv4 address when the MAC address is the same, and its domains, traffic and last-seen time are combined. A device that only uses IPv6 gets its own row.
+
+Global IPv6 addresses (from the internet provider) are not used for devices. Phones and computers change their temporary global addresses every few hours for privacy, so counting them would fill the list with copies of the same device, and a global address cannot be told apart from an internet server by the address alone.
+
 ## What can NetWatch see?
 
 On a normal home or office network, a computer only sees **its own traffic** and traffic that is broadcast to everyone. This means:

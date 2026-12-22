@@ -107,8 +107,33 @@ test("devices: table cells break only between words", () => {
     [0, 6, 7].forEach((index) => assert.ok(classes[index].includes("word-cell"), String(index)));
     [4, 5].forEach((index) => assert.ok(classes[index].includes("date-cell"), String(index)));
     assert.equal(cells[4].textContent, "2026-12-18\n10:56:45");
-    [1, 2, 3].forEach((index) => assert.ok(classes[index].includes("nowrap-cell"), String(index)));
+    [2, 3].forEach((index) => assert.ok(classes[index].includes("nowrap-cell"), String(index)));
+    assert.equal(cells[1].children[0].className, "ipv4-address");
     assert.ok(!classes[8].includes("word-cell"));
+});
+
+
+test("devices: IPv6 addresses of a device are listed under its IPv4 address", () => {
+    const page = loadScripts("devices.js");
+
+    const both = page.createAddressCell({
+        ip_address: "192.168.1.21",
+        ipv6_addresses: ["fe80::1c2a:4bff:fe11:2233", "fd00::21"]
+    });
+
+    assert.deepEqual(
+        both.children.map((child) => [child.className, child.textContent]),
+        [
+            ["ipv4-address", "192.168.1.21"],
+            ["device-meta ipv6-address", "fe80::1c2a:4bff:fe11:2233"],
+            ["device-meta ipv6-address", "fd00::21"]
+        ]
+    );
+
+    const onlyIpv6 = page.createAddressCell({ ip_address: "fe80::5" });
+
+    assert.equal(onlyIpv6.children.length, 1);
+    assert.equal(onlyIpv6.children[0].className, "ipv6-address");
 });
 
 

@@ -120,6 +120,32 @@ function describeUsualTraffic(device, learningMinutes) {
 
 
 /*
+ * IP adresi hücresi. IPv4 adresi bölünmez; aynı cihazın
+ * IPv6 adresleri altında küçük yazılır ve uzun oldukları
+ * için gerekirse bölünebilir.
+ */
+function createAddressCell(device) {
+
+    const cell = document.createElement("td");
+    const isIpv6 = String(device.ip_address).includes(":");
+
+    const address = document.createElement("span");
+    address.className = isIpv6 ? "ipv6-address" : "ipv4-address";
+    address.textContent = device.ip_address;
+    cell.appendChild(address);
+
+    (device.ipv6_addresses || []).forEach(value => {
+        const extra = document.createElement("span");
+        extra.className = "device-meta ipv6-address";
+        extra.textContent = value;
+        cell.appendChild(extra);
+    });
+
+    return cell;
+}
+
+
+/*
  * Cihaz tablosunu günceller.
  */
 function updateDevicesTable(devices, learningMinutes) {
@@ -154,10 +180,9 @@ function updateDevicesTable(devices, learningMinutes) {
             createDeviceCell(device)
         );
 
-        // IP adresi.
-        const ipCell = createCell(device.ip_address);
-        ipCell.classList.add("nowrap-cell");
-        row.appendChild(ipCell);
+        row.appendChild(
+            createAddressCell(device)
+        );
 
         // MAC adresi.
         const macCell = createCell(

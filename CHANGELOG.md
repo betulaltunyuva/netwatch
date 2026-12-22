@@ -24,6 +24,11 @@ All notable changes to NetWatch are listed here. The format follows
   wrong passwords lock sign-in for a minute.
 - **JavaScript tests** for the page scripts with Node's built-in test runner
   and a small fake DOM (no npm packages), run in CI.
+- **IPv6 device discovery**: devices with local IPv6 addresses (`fe80::`,
+  `fd00::`) appear on the Devices page. When the MAC address matches an IPv4
+  device, the IPv6 addresses are listed under it and its domains and
+  last-seen time are combined, so a device appears only once. Temporary
+  global IPv6 addresses are not counted.
 - **Domain activity CSV** on the Data Export page: one row per device and
   domain for the last hour, day, week or month, with sources, hits and first
   and last seen.

@@ -19,7 +19,7 @@ python -m unittest discover -s tests -v
 Expected result:
 
 ```text
-Ran 174 tests
+Ran 178 tests
 
 OK
 ```
@@ -27,7 +27,7 @@ OK
 The page scripts in `static/js` have their own tests, run with Node.js's built-in test runner. No npm packages are needed: [`tests/js/fake_dom.js`](../tests/js/fake_dom.js) is a small fake DOM, and each test runs `common.js` and a page script in a fresh `node:vm` context.
 
 ```bash
-node --test tests/js/*.test.js     # 15 tests, Node.js 18 or newer
+node --test tests/js/*.test.js     # 16 tests, Node.js 18 or newer
 ```
 
 They check number and size formatting, that table cells show values as text (never as HTML), the alert badge in the menu, that changes are sent as JSON, which settings count as changed, search parameters, chart labels, the usual-traffic text on the Devices page, that table cells break only between words, and that every page script loads without errors.
@@ -90,7 +90,7 @@ Coverage includes the code that runs in the capture child process (`concurrency 
 | Release | The version is the same in the code, `pyproject.toml`, and the changelog; pinned requirements match the project dependencies; CI installs tools from the requirements files |
 | Settings | Saving, range validation, applying to the running detector, keeping values after restart, reset to environment or defaults, trusted device validation and storage |
 | Hardening | CSV formula injection, PCAP export without files in the project folder, batch device writes outside the capture thread, pending record limit |
-| Device identification | Manufacturer lookup, private MAC detection, DHCP and mDNS hostnames, device names on the Devices page, this computer |
+| Device identification | Manufacturer lookup, private MAC detection, DHCP and mDNS hostnames, device names on the Devices page, this computer, local IPv6 addresses joined to the device with the same MAC address |
 
 </details>
 

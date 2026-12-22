@@ -1,6 +1,6 @@
 from collections.abc import Iterable
 from datetime import datetime
-from ipaddress import ip_address
+from ipaddress import ip_address, ip_network
 from typing import Any
 
 from database import get_connection
@@ -15,26 +15,51 @@ from domain_manager import get_device_label, get_top_domains_by_device
 # çevrimiçi kabul edileceğini belirler.
 ONLINE_TIMEOUT_SECONDS = 120
 
+# IPv6'da yalnızca kalıcı yerel adresler cihaz olarak sayılır:
+# link-local (fe80::/10) ve unique local (fc00::/7). İnternet
+# adresleri sayılmaz; telefonların birkaç saatte bir değiştirdiği
+# geçici (privacy) adresler de internet adresi olduğundan cihaz
+# listesi aynı cihazın kopyalarıyla dolmaz.
+IPV6_LOCAL_NETWORKS = (
+    ip_network("fe80::/10"),
+    ip_network("fc00::/7"),
+)
+
 
 def is_local_ip(ip_value: Any) -> bool:
     """
-    IP adresinin yerel ve özel ağ adresi
-    olup olmadığını kontrol eder.
+    IP adresinin yerel ağdaki bir cihaza ait olup
+    olmadığını kontrol eder (özel IPv4, yerel IPv6).
     """
 
     try:
-        parsed_ip = ip_address(str(ip_value).strip())
+        parsed_ip = ip_address(str(ip_value).strip().split("%")[0])
 
     except ValueError:
         return False
 
-    return (
-        parsed_ip.version == 4
-        and parsed_ip.is_private
-        and not parsed_ip.is_loopback
-        and not parsed_ip.is_multicast
-        and not parsed_ip.is_unspecified
-    )
+    if parsed_ip.is_loopback or parsed_ip.is_multicast or parsed_ip.is_unspecified:
+        return False
+
+    if parsed_ip.version == 6:
+        return any(parsed_ip in network for network in IPV6_LOCAL_NETWORKS)
+
+    return parsed_ip.is_private
+
+
+def normalize_ip(ip_value: Any) -> str:
+    """
+    Adresi tek biçimde yazar: IPv6 küçük harfli ve kısaltılmış,
+    bölge eki (%eth0) olmadan. Aynı adres iki kez kaydedilmez.
+    """
+
+    text = str(ip_value).strip().split("%")[0]
+
+    try:
+        return str(ip_address(text))
+
+    except ValueError:
+        return text
 
 
 def normalize_mac_address(mac_address: Any) -> str | None:
@@ -116,7 +141,7 @@ def save_devices(devices: Iterable[dict[str, Any]]) -> int:
 
         rows.append(
             (
-                str(ip_value).strip(),
+                normalize_ip(ip_value),
                 normalize_mac_address(device.get("mac_address")),
                 seen_time,
                 seen_time,
@@ -266,8 +291,8 @@ def get_devices() -> list[dict[str, Any]]:
 
     devices = []
 
-    for row in rows:
-        device = dict(row)
+    for row in merge_ipv6_addresses([dict(row) for row in rows]):
+        device = row
 
         device["status"] = calculate_device_status(device["last_seen"])
 
@@ -281,11 +306,81 @@ def get_devices() -> list[dict[str, Any]]:
             device["ip_address"], device["hostname"], device["mac_address"]
         )
 
-        device["top_domains"] = top_domains.get(device["ip_address"], [])
+        if not device["is_this_computer"]:
+            device["is_this_computer"] = any(
+                address in this_computer["addresses"]
+                for address in device["ipv6_addresses"]
+            )
+
+        device["top_domains"] = merge_top_domains(
+            top_domains,
+            [device["ip_address"]] + device["ipv6_addresses"],
+        )
 
         devices.append(device)
 
     return devices
+
+
+def merge_ipv6_addresses(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """
+    Aynı MAC adresine sahip IPv6 kayıtlarını tek cihazda toplar.
+
+    Bir cihaz hem IPv4 hem IPv6 kullanır; ikisi ayrı satır olarak
+    kaydedilir. MAC adresi aynıysa IPv6 adresi, o MAC'in en son
+    görülen IPv4 satırına eklenir. IPv4'ü olmayan cihazın IPv6
+    adresleri de kendi aralarında birleşir. Satırlar en son
+    görülene göre sıralı gelir.
+    """
+
+    merged: list[dict[str, Any]] = []
+    owner_by_mac: dict[str, dict[str, Any]] = {}
+
+    def is_ipv6(row: dict[str, Any]) -> bool:
+        return ":" in str(row["ip_address"])
+
+    # Önce IPv4 satırları sahip olur; IPv6 satırları ona eklenir.
+    ordered = [row for row in rows if not is_ipv6(row)] + [
+        row for row in rows if is_ipv6(row)
+    ]
+
+    for row in ordered:
+        row.setdefault("ipv6_addresses", [])
+        mac = row["mac_address"]
+        owner = owner_by_mac.get(mac) if mac else None
+
+        if owner is None or not is_ipv6(row):
+            if mac and mac not in owner_by_mac:
+                owner_by_mac[mac] = row
+
+            merged.append(row)
+            continue
+
+        owner["ipv6_addresses"].append(row["ip_address"])
+        owner["first_seen"] = min(owner["first_seen"], row["first_seen"])
+        owner["last_seen"] = max(owner["last_seen"], row["last_seen"])
+        owner["packet_count"] += row["packet_count"]
+        owner["hostname"] = owner["hostname"] or row["hostname"]
+        owner["hostname_source"] = owner["hostname_source"] or row["hostname_source"]
+
+    merged.sort(key=lambda row: row["last_seen"], reverse=True)
+
+    return merged
+
+
+def merge_top_domains(
+    top_domains: dict[str, list[str]], addresses: list[str]
+) -> list[str]:
+    """Bir cihazın bütün adreslerinin alan adlarını sırayla birleştirir."""
+
+    result: list[str] = []
+
+    for address in addresses:
+        for domain in top_domains.get(address, []):
+            if domain not in result:
+                result.append(domain)
+
+    return result[:3]
 
 
 def get_device_summary(devices: list[dict[str, Any]] | None = None) -> dict[str, Any]:

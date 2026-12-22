@@ -144,6 +144,26 @@ class PacketProcessingTests(unittest.TestCase):
 
         self.assertEqual(monitor.pending_packets[0]["destination_port"], 443)
 
+        # Belge (internet) adresi cihaz olarak kaydedilmez.
+        self.assertEqual(monitor.pending_devices, {})
+
+    def test_local_ipv6_sources_are_tracked_as_devices(self):
+        from scapy.all import Ether, ICMPv6ND_NS, IPv6
+
+        monitor = NetworkMonitor()
+
+        # Komşu keşfi (NDP): yerel IPv6 cihazları kendini böyle gösterir.
+        monitor.process_packet(
+            Ether(src="3c:22:fb:7a:41:0c", dst="33:33:ff:00:00:01")
+            / IPv6(src="fe80::1c2a:4bff:fe11:2233", dst="ff02::1:ff00:1")
+            / ICMPv6ND_NS(tgt="fe80::1")
+        )
+
+        self.assertEqual(
+            monitor.pending_devices["fe80::1c2a:4bff:fe11:2233"]["mac_address"],
+            "3c:22:fb:7a:41:0c",
+        )
+
     def test_arp_spoofing_alert_is_queued(self):
         from scapy.all import ARP, Ether
 
