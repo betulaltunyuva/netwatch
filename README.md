@@ -37,7 +37,7 @@
 <td align="center" width="20%"><h2>12 / 14</h2>attacks detected<br><sub>in labeled scenarios</sub></td>
 <td align="center" width="20%"><h2>8</h2>detection rules<br><sub>7 rules + 1 that learns each device</sub></td>
 <td align="center" width="20%"><h2>3</h2>domain sources<br><sub>DNS · TLS SNI · HTTP</sub></td>
-<td align="center" width="20%"><h2>185</h2>automated tests<br><sub>Python and JavaScript, ~90% coverage</sub></td>
+<td align="center" width="20%"><h2>186</h2>automated tests<br><sub>Python and JavaScript, ~90% coverage</sub></td>
 <td align="center" width="20%"><h2>0</h2>cloud services<br><sub>all data stays local</sub></td>
 </tr>
 </table>
@@ -121,7 +121,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 ### 🧪 Built to last
 - **Separate capture process** that is restarted if it crashes
 - **Versioned database migrations** with a backup before every upgrade
-- **185 tests** (Python and JavaScript), about 90% coverage, and type checking with mypy
+- **186 tests** (Python and JavaScript), about 90% coverage, and type checking with mypy
 - **Measured performance:** 3,000 to 7,000 packets/s processing on a laptop, every page under 0.6 s with a million stored packets
 - **CI on every push:** formatting, lint, types, tests, coverage and a weekly dependency vulnerability scan
 - **Local-only by design:** Host checks, CSRF protection and a strict Content-Security-Policy
@@ -137,7 +137,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 <table>
   <tr>
     <td width="50%"><img src="images/domains.png" width="410" alt="Domains page with time range buttons, device and domain filters, summary cards and the top domains table with DNS, TLS and HTTP badges"></td>
-    <td width="50%"><img src="images/devices.png" width="410" alt="Network Devices page listing devices with name, manufacturer, IP and MAC address, status, packet count and top domains"></td>
+    <td width="50%"><img src="images/devices.png" width="410" alt="Network Devices page listing devices with name, manufacturer, IP and MAC address, status, packet count, usual traffic and top domains"></td>
   </tr>
   <tr>
     <td align="center"><b>🌐 Domains</b> — which domains devices connect to, detected via DNS, TLS and HTTP</td>
@@ -452,7 +452,7 @@ More: [all variables and the health check](docs/configuration.md)
 ```bash
 pip install -r requirements-dev.txt
 python -m unittest discover -s tests -v    # 171 Python tests
-node --test tests/js/*.test.js             # 14 JavaScript tests (Node.js, no npm packages)
+node --test tests/js/*.test.js             # 15 JavaScript tests (Node.js, no npm packages)
 ruff format --check . && ruff check .      # formatting and lint
 mypy                                       # type check
 python -m evaluation.benchmark             # performance with a million stored packets

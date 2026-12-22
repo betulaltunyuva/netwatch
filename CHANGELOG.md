@@ -44,6 +44,9 @@ All notable changes to NetWatch are listed here. The format follows
   second line.
 - The Settings screenshot in the README shows the network sweep thresholds
   and a trusted device.
+- The Devices table no longer breaks words in the middle: dates show the day
+  above the time, and status, IP and MAC addresses stay on one line. The
+  Devices screenshot shows the new Usual Traffic column.
 
 ## [1.4.0] - 2026-12-20
 

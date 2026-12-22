@@ -27,10 +27,10 @@ OK
 The page scripts in `static/js` have their own tests, run with Node.js's built-in test runner. No npm packages are needed: [`tests/js/fake_dom.js`](../tests/js/fake_dom.js) is a small fake DOM, and each test runs `common.js` and a page script in a fresh `node:vm` context.
 
 ```bash
-node --test tests/js/*.test.js     # 14 tests, Node.js 18 or newer
+node --test tests/js/*.test.js     # 15 tests, Node.js 18 or newer
 ```
 
-They check number and size formatting, that table cells show values as text (never as HTML), the alert badge in the menu, that changes are sent as JSON, which settings count as changed, search parameters, chart labels, the usual-traffic text on the Devices page, and that every page script loads without errors.
+They check number and size formatting, that table cells show values as text (never as HTML), the alert badge in the menu, that changes are sent as JSON, which settings count as changed, search parameters, chart labels, the usual-traffic text on the Devices page, that table cells break only between words, and that every page script loads without errors.
 
 Every test uses its own temporary folder, so the tests never touch `data/netwatch.db` or `logs/`. This is enforced in three ways:
 

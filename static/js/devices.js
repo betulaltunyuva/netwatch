@@ -12,6 +12,9 @@ function createDeviceCell(device) {
 
     const cell = document.createElement("td");
 
+    // Cihaz adı yalnızca boşluklardan bölünür.
+    cell.classList.add("word-cell");
+
     const name = document.createElement("span");
     name.className = "device-name";
     name.textContent = device.name;
@@ -170,6 +173,7 @@ function updateDevicesTable(devices, learningMinutes) {
         );
 
         statusCell.classList.add(
+            "nowrap-cell",
             "device-status",
             "device-status-" +
             device.status.toLowerCase()
@@ -177,24 +181,26 @@ function updateDevicesTable(devices, learningMinutes) {
 
         row.appendChild(statusCell);
 
-        // İlk görülme zamanı.
-        row.appendChild(
-            createCell(device.first_seen)
-        );
+        // İlk ve son görülme zamanı: tarih üstte, saat altta.
+        // Tarayıcı tarihi kısa çizgiden bölmesin diye satırlar
+        // kendi içinde bölünmez.
+        [device.first_seen, device.last_seen].forEach(value => {
+            const cell = createCell(
+                String(value || "-").replace(" ", "\n")
+            );
+            cell.classList.add("date-cell");
+            row.appendChild(cell);
+        });
 
-        // Son görülme zamanı.
-        row.appendChild(
-            createCell(device.last_seen)
-        );
-
-        // Toplam paket sayısı.
-        row.appendChild(
-            createCell(device.packet_count)
-        );
-
-        row.appendChild(
-            createCell(describeUsualTraffic(device, learningMinutes))
-        );
+        // Paket sayısı ve olağan trafik yalnızca boşluklardan bölünür.
+        [
+            device.packet_count,
+            describeUsualTraffic(device, learningMinutes)
+        ].forEach(value => {
+            const cell = createCell(value);
+            cell.classList.add("word-cell");
+            row.appendChild(cell);
+        });
 
         row.appendChild(
             createTopDomainsCell(device)

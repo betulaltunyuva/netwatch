@@ -76,6 +76,42 @@ test("devices: learned traffic is shown with the learning progress", () => {
 });
 
 
+test("devices: table cells break only between words", () => {
+    const page = loadScripts("devices.js");
+
+    page.updateDevicesTable(
+        [
+            {
+                name: "Living-Room-TV",
+                ip_address: "192.168.1.23",
+                mac_address: "8C:79:F5:33:9E:12",
+                status: "Online",
+                first_seen: "2026-12-18 10:56:45",
+                last_seen: "2026-12-22 10:56:45",
+                packet_count: 2490,
+                learned_minutes: 126,
+                usual_packets_per_minute: 91,
+                top_domains: []
+            }
+        ],
+        60
+    );
+
+    const cells = page.document.getElementById("devices-table-body").children[0].children;
+    const classes = cells.map((cell) => cell.className);
+
+    assert.equal(cells.length, 9);
+    // Ad, sayı ve olağan trafik yalnızca boşluklardan bölünür; IP, MAC
+    // ve durum hiç bölünmez; tarih ve saat iki ayrı satırdadır. Alan
+    // adları gerekirse bölünebilir.
+    [0, 6, 7].forEach((index) => assert.ok(classes[index].includes("word-cell"), String(index)));
+    [4, 5].forEach((index) => assert.ok(classes[index].includes("date-cell"), String(index)));
+    assert.equal(cells[4].textContent, "2026-12-18\n10:56:45");
+    [1, 2, 3].forEach((index) => assert.ok(classes[index].includes("nowrap-cell"), String(index)));
+    assert.ok(!classes[8].includes("word-cell"));
+});
+
+
 test("history: chart labels show the date only for long ranges", () => {
     const page = loadScripts("history.js");
 

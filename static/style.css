@@ -1206,6 +1206,12 @@ h1 {
     overflow-wrap: normal;
 }
 
+/* Tarih ve saat iki satırda, her biri bölünmeden. */
+.stats-table td.date-cell {
+    white-space: pre;
+    overflow-wrap: normal;
+}
+
 
 /* Menüdeki ayarlar simgesi */
 .navigation-icon-link {
