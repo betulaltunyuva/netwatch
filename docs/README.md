@@ -9,7 +9,8 @@
 | [Domains and Devices](domains-and-devices.md) | How domains and device names are found, and what NetWatch can and cannot see |
 | [Data, Upgrades and Exports](data.md) | What is stored, database upgrades and backups, data retention, CSV and PCAP exports |
 | [Configuration and Health Check](configuration.md) | Environment variables, network interfaces, `/api/health`, Windows packet capture |
-| [Development](development.md) | Tests, code checks, type hints, coverage, and releasing a version |
+| [Development](development.md) | Tests (Python and JavaScript), code checks, type hints, coverage, and releasing a version |
+| [Performance](performance.md) | Measured packet processing, database write and page query speed, and what was improved |
 
 Elsewhere in the repository:
 

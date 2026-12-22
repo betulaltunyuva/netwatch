@@ -86,12 +86,14 @@ Netwatch/
 │       └── security.yml       # pip-audit on every push and every Monday
 │
 ├── alert_manager.py           # Alert filters and seen status
-├── app.py                     # create_app(), routes, health check, security, live update loop
+├── app.py                     # create_app(), routes, health check, security, sign-in, live update loop
+├── auth.py                    # Optional password: comparison, sign-in limits, safe redirects
+├── baseline.py                # Learns each device's usual traffic (unusual traffic alerts)
 ├── capture_process.py         # Runs packet capture in its own process
 ├── config.py                  # All settings, read from NETWATCH_* variables
 ├── database.py                # SQLite connection, history, cleanup
 ├── migrations.py              # Versioned schema upgrades with backups
-├── detector.py                # Rule-based threat detection
+├── detector.py                # Threat detection rules
 ├── device_identity.py         # Device names, manufacturers, private MACs
 ├── device_manager.py          # Local device tracking
 ├── domain_extractor.py        # Domain names from DNS, TLS SNI, and HTTP
@@ -112,6 +114,7 @@ Netwatch/
 ├── evaluation/
 │   ├── scenarios.py           # Labeled attack and normal-traffic scenarios
 │   ├── evaluate.py            # Replays scenarios or a PCAP, writes the report
+│   ├── benchmark.py           # Measures packet processing, database writes and page queries
 │   ├── RESULTS.md             # Latest results
 │   └── README.md              # Method and limits of the measurement
 │

@@ -20,8 +20,9 @@ It also stores:
 - Packet count per device
 - Device name and where it was learned (DHCP or mDNS)
 - Domains visited per device and hour, with the number of lookups and connections
+- Each device's learned usual traffic (average and spread of packets per active minute), for [unusual traffic alerts](detection.md#unusual-traffic-learned-per-device); removed with the device after the retention period
 
-Packet and alert records are written to SQLite in batches by a background loop. Device packet counts are updated while packets are saved, so the Devices page loads quickly even with a large database.
+Packet and alert records are written to SQLite in batches, at least once per second or every 1,000 packets. Larger batches matter: opening and closing the database for every batch of 100 packets limited writing to about 2,600 packets per second; batches of 1,000 write about 13,000 into a new database and 7,000 with a million packets already stored (see [Performance](performance.md)). Device packet counts are updated while packets are saved, so the Devices page loads quickly even with a large database.
 
 ## Database Upgrades
 

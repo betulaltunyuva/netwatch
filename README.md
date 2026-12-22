@@ -34,10 +34,10 @@
 
 <table align="center">
 <tr>
-<td align="center" width="20%"><h2>11 / 13</h2>attacks detected<br><sub>in labeled scenarios</sub></td>
-<td align="center" width="20%"><h2>7</h2>detection rules<br><sub>scans, sweeps, floods, ARP spoofing</sub></td>
+<td align="center" width="20%"><h2>12 / 14</h2>attacks detected<br><sub>in labeled scenarios</sub></td>
+<td align="center" width="20%"><h2>8</h2>detection rules<br><sub>7 rules + 1 that learns each device</sub></td>
 <td align="center" width="20%"><h2>3</h2>domain sources<br><sub>DNS · TLS SNI · HTTP</sub></td>
-<td align="center" width="20%"><h2>140</h2>automated tests<br><sub>~90% coverage, typed with mypy</sub></td>
+<td align="center" width="20%"><h2>185</h2>automated tests<br><sub>Python and JavaScript, ~90% coverage</sub></td>
 <td align="center" width="20%"><h2>0</h2>cloud services<br><sub>all data stays local</sub></td>
 </tr>
 </table>
@@ -53,7 +53,7 @@
 
 Most people have no idea what is happening on their own network: which devices are connected, where they talk to, and whether something is scanning them right now. Professional tools such as Wireshark show every byte but explain little, and full IDS platforms are heavy to set up.
 
-**NetWatch sits in between.** It captures the IPv4, IPv6 and ARP packets your computer can see, names the devices behind them, shows which domains they connect to, and checks the traffic against measured detection rules. Everything appears on a live web dashboard, and every record is stored locally in SQLite.
+**NetWatch sits in between.** It captures the IPv4, IPv6 and ARP packets your computer can see, names the devices behind them, shows which domains they connect to, and checks the traffic against measured detection rules. It also learns how much traffic each device usually sends and warns when one suddenly behaves very differently. Everything appears on a live web dashboard, and every record is stored locally in SQLite.
 
 If live capture cannot start (for example, without administrator rights), NetWatch says so and switches to sample data, so every page can still be explored.
 
@@ -99,6 +99,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 - **ICMP floods** (replies and errors are not counted)
 - **High DNS traffic**, a sign of tunneling or malware
 - **ARP spoofing** of the router or other devices
+- **Unusual traffic:** learns how much each device usually sends and catches, for example, a camera that joins a botnet
 - **Measured accuracy** with labeled attack and normal scenarios, and replay of your own PCAP files
 
 </td>
@@ -112,6 +113,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 - **CSV and PCAP export**, ready for spreadsheets and Wireshark
 - **Automatic cleanup** of old records, then the database file is compacted
 - **Health check** at `/api/health` for scripts and monitoring tools
+- **Optional password** for computers shared with other people
 
 </td>
     <td width="50%" valign="top">
@@ -119,7 +121,8 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 ### 🧪 Built to last
 - **Separate capture process** that is restarted if it crashes
 - **Versioned database migrations** with a backup before every upgrade
-- **140 tests**, about 90% coverage, and type checking with mypy
+- **185 tests** (Python and JavaScript), about 90% coverage, and type checking with mypy
+- **Measured performance:** 3,000 to 7,000 packets/s processing on a laptop, every page under 0.6 s with a million stored packets
 - **CI on every push:** formatting, lint, types, tests, coverage and a weekly dependency vulnerability scan
 - **Local-only by design:** Host checks, CSRF protection and a strict Content-Security-Policy
 
@@ -169,11 +172,12 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 | Live Dashboard | `/` | Displays live statistics, alerts, top IPs, ports, recent domains, and recent packets |
 | Traffic History | `/history` | Presents historical traffic per minute (empty minutes are shown as zero) |
 | Packet Search | `/search` | Searches stored packet records using advanced filters |
-| Network Devices | `/devices` | Lists local devices with name, manufacturer, status, packet count, and top domains |
+| Network Devices | `/devices` | Lists local devices with name, manufacturer, status, packet count, usual traffic, and top domains |
 | Domains | `/domains` | Shows top domains and per-device activity for the last hour, day, week, or month |
 | Alerts | `/alerts` | Lists past security alerts with filters and lets you mark them as seen |
 | Data Export | `/exports` | Downloads CSV and PCAP files, shows the database size, and manages data retention |
-| Settings | `/settings` | Changes detection thresholds and the automatic cleanup period (gear icon in the menu) |
+| Settings | `/settings` | Changes detection thresholds, trusted devices and the automatic cleanup period (gear icon in the menu) |
+| Sign In | `/login` | Asks for the password, only when `NETWATCH_PASSWORD` is set |
 
 ---
 
@@ -218,7 +222,7 @@ flowchart TB
     subgraph Capture["📡 Capture process"]
         direction LR
         SC["Scapy<br/>AsyncSniffer"] --> NM["NetworkMonitor<br/>live statistics"]
-        NM --> TD["ThreatDetector<br/>rule-based alerts"]
+        NM --> TD["ThreatDetector<br/>rules + learned device traffic"]
         NM --> NI["Domains and<br/>device names"]
     end
 
@@ -249,6 +253,7 @@ flowchart TB
 | `devices` | Local devices with IP and MAC address, first and last seen, packet count, and name with its source (DHCP or mDNS) |
 | `domain_visits` | One row per device, domain, and hour with the source (DNS, TLS, HTTP) and the number of hits |
 | `settings` | Detection thresholds, trusted devices, and retention period saved on the Settings page |
+| `device_baselines` | How many packets each device usually sends per minute, learned for unusual traffic alerts, so learning survives a restart |
 
 Packet, alert, and domain tables are indexed by time and address. The schema version is stored in the file (`PRAGMA user_version`), and the database is backed up before every upgrade. More: [Architecture](docs/architecture.md) · [Data, Upgrades and Exports](docs/data.md)
 
@@ -265,23 +270,24 @@ Packet, alert, and domain tables are indexed by time and address. The schema ver
 | High DNS Traffic | 100 DNS packets within 10 seconds | Medium |
 | Network Sweep | 20 different local devices probed by one source within 15 seconds (ARP, ping, TCP SYN, or UDP) | High |
 | ARP Spoofing | The same IP address is announced with a different MAC address within 5 minutes | High |
+| Unusual Traffic | After learning a device for 60 active minutes: it sends 5 times its usual amount and at least 1,000 packets in a minute, and fewer than a quarter of them are answered | Medium |
 | Alert Cooldown | Prevents the same alert from repeating for 30 seconds | — |
 
-Both IPv4 and IPv6 traffic is analyzed. Busy devices such as a Pi-hole can be marked as **Trusted Devices**, and every threshold can be changed on the **Settings** page without restarting. See [Detection Rules](docs/detection.md) for how each rule avoids common false alarms.
+The first seven rules use fixed limits. **Unusual Traffic** learns each local device instead: a camera that usually sends 10 packets a minute is unusual at 1,000, a laptop is not. The reply condition separates downloads and backups (two-way traffic) from floods (one-way). Both IPv4 and IPv6 traffic is analyzed. Busy devices such as a Pi-hole can be marked as **Trusted Devices**, and every threshold can be changed on the **Settings** page without restarting. See [Detection Rules](docs/detection.md) for how each rule avoids common false alarms.
 
 ---
 
 ## 🎯 Detection Accuracy
 
-The rules are measured, not just described. The [`evaluation/`](evaluation/) folder replays 24 labeled scenarios through the same packet pipeline as live capture, using the default thresholds: attacks modeled on nmap, hping3, fping, arpspoof, an SMB worm and a DNS tunnel, and normal traffic such as web browsing, QUIC video, a Windows PC joining the network, BitTorrent, a speed test, a router refreshing its devices and a smart home hub.
+The rules are measured, not just described. The [`evaluation/`](evaluation/) folder replays 27 labeled scenarios through the same packet pipeline as live capture, using the default thresholds: attacks modeled on nmap, hping3, fping, arpspoof, an SMB worm, a DNS tunnel and a camera joining a botnet, and normal traffic such as web browsing, QUIC video, a Windows PC joining the network, BitTorrent, a speed test, a router refreshing its devices, a smart home hub, a large game download and a cloud backup.
 
 | Metric | Result |
 |---|---|
-| Attacks detected | **11 / 13** |
-| Normal scenarios with a false alarm (default settings) | **1 / 10** |
+| Attacks detected | **12 / 14** |
+| Normal scenarios with a false alarm (default settings) | **1 / 12** |
 | Extra or wrongly attributed alerts during attacks | **0** |
 
-The two misses are very slow scans (one port every 15 seconds, one device every 3 seconds); the false alarm is a Pi-hole, which goes away once it is added to Trusted Devices. The first measurement found five problems in the rules, which are now fixed. See the [full results](evaluation/RESULTS.md) and [how the scenarios are built and what the numbers do not mean](evaluation/README.md).
+The two misses are very slow scans (one port every 15 seconds, one device every 3 seconds); the false alarm is a Pi-hole, which goes away once it is added to Trusted Devices. A camera that joins a botnet after an hour of normal traffic is caught by the learning rule in 20 seconds, while a laptop downloading a game update and a NAS uploading a backup stay quiet. The first measurement found five problems in the rules, which are now fixed. See the [full results](evaluation/RESULTS.md) and [how the scenarios are built and what the numbers do not mean](evaluation/README.md).
 
 ```bash
 python -m evaluation.evaluate                     # print the results
@@ -308,7 +314,7 @@ More: [Domain Visibility and Device Identification](docs/domains-and-devices.md)
 | Backend | Python 3.10+, Flask, Flask-SocketIO, multiprocessing |
 | Storage | SQLite with WAL mode and versioned migrations |
 | Frontend | HTML, CSS, JavaScript, Chart.js, Socket.IO client (bundled, no CDN) |
-| Quality | unittest, coverage, mypy, Ruff |
+| Quality | unittest, coverage, mypy, Ruff, Node.js test runner (no npm packages) |
 | CI and security | GitHub Actions, pip-audit, Dependabot |
 
 ---
@@ -321,6 +327,8 @@ Netwatch/
 ├── capture_process.py      # Runs packet capture in its own process
 ├── sniffer.py              # Packet capture and live statistics (NetworkMonitor)
 ├── detector.py             # Rule-based threat detection (ThreatDetector)
+├── baseline.py             # Learns each device's usual traffic (unusual traffic alerts)
+├── auth.py                 # Optional password, sign-in limits
 ├── domain_extractor.py     # Domains from DNS, TLS SNI, and HTTP
 ├── device_identity.py      # Device names, manufacturers, private MACs
 ├── database.py             # SQLite connection, history, cleanup
@@ -328,9 +336,9 @@ Netwatch/
 ├── *_manager.py            # Alerts, devices, domains, exports, settings
 ├── packet_search.py        # Packet search filters
 ├── config.py               # Settings from NETWATCH_* variables, version
-├── evaluation/             # Labeled scenarios, PCAP replay, accuracy results
+├── evaluation/             # Labeled scenarios, PCAP replay, accuracy and performance
 ├── templates/  static/     # Pages, styles, scripts, bundled Chart.js and Socket.IO
-├── tests/                  # 140 tests and old database schemas
+├── tests/                  # Python tests, old database schemas, js/ page script tests
 ├── docs/                   # Detailed documentation
 └── pyproject.toml          # Version, dependencies, Ruff, mypy, coverage
 ```
@@ -426,6 +434,7 @@ The most common settings, as environment variables:
 | `NETWATCH_INTERFACE` | Scapy default | Network interface to capture from, e.g. `Wi-Fi`, `Ethernet`, `eth0` |
 | `NETWATCH_PORT` | `5000` | Port of the local web dashboard |
 | `NETWATCH_RETENTION_DAYS` | `30` | Records older than this are deleted automatically (`0` disables it) |
+| `NETWATCH_PASSWORD` | not set | If set, every page asks for this password first |
 
 ```powershell
 $env:NETWATCH_INTERFACE = "Wi-Fi"
@@ -442,12 +451,14 @@ More: [all variables and the health check](docs/configuration.md)
 
 ```bash
 pip install -r requirements-dev.txt
-python -m unittest discover -s tests -v    # 140 tests
+python -m unittest discover -s tests -v    # 171 Python tests
+node --test tests/js/*.test.js             # 14 JavaScript tests (Node.js, no npm packages)
 ruff format --check . && ruff check .      # formatting and lint
 mypy                                       # type check
+python -m evaluation.benchmark             # performance with a million stored packets
 ```
 
-Tests never touch `data/netwatch.db` or `logs/`; every test uses its own temporary folder. GitHub Actions runs all checks, test coverage (minimum 85 %), and a weekly dependency vulnerability scan.
+Tests never touch `data/netwatch.db` or `logs/`; every test uses its own temporary folder. Code comments and docstrings are written in Turkish, the developer's native language; names, messages, the interface and the documentation are in English. GitHub Actions runs all checks, test coverage (minimum 85 %), and a weekly dependency vulnerability scan.
 
 More: [Development](docs/development.md) — coverage, type hints, what the tests cover, and how to release a version
 
@@ -458,6 +469,7 @@ More: [Development](docs/development.md) — coverage, type hints, what the test
 | | Protection |
 |---|---|
 | 🏠 **Local only** | Listens on `127.0.0.1` and accepts only `127.0.0.1` or `localhost` Host headers, which blocks DNS rebinding attacks from malicious websites. Socket.IO connections are limited to the local dashboard. |
+| 🔑 **Optional password** | With `NETWATCH_PASSWORD`, pages, the API and live updates need a sign-in. Five wrong passwords lock the sign-in for a minute; the session cookie is `HttpOnly` and `SameSite=Strict`. |
 | 🛡️ **Browser protections** | Data-changing endpoints accept only JSON from the local dashboard (CSRF protection). A strict Content-Security-Policy without inline scripts limits XSS, together with `X-Frame-Options`, `X-Content-Type-Options` and `Referrer-Policy`. |
 | 📄 **Safe exports** | CSV values that start with `=`, `+`, `-` or `@` are prefixed with `'`, so spreadsheet programs do not run them as formulas. |
 | 🔒 **Your data stays yours** | Packet metadata, device names and domain history are stored only in the local SQLite file and deleted automatically after the retention period. Raw packets for PCAP export are kept only in memory. |
@@ -473,9 +485,10 @@ More: [Development](docs/development.md) — coverage, type hints, what the test
 - NetWatch can only analyze traffic visible to the computer and network interface.
 - Administrator or root permissions may be required for packet capture.
 - Encrypted traffic payloads are not decrypted.
-- Threat detection is rule-based and may produce false positives. The [measured results](evaluation/RESULTS.md) come from modeled traffic, not real captures.
+- Threat detection may produce false positives. The [measured results](evaluation/RESULTS.md) come from modeled traffic, not real captures.
 - Advanced attacks may not be detected, including very slow scans and sweeps that stay under the thresholds, and sweeps of internet addresses (only local devices are counted).
-- Packet capture runs in Python with Scapy, which can miss packets on very busy networks (roughly thousands of packets per second). NetWatch is suited to home and lab networks, not high-speed links.
+- Unusual traffic alerts need an hour of learning per device and count packets, not bytes. Data theft by upload gets replies like a normal backup, so it is not reported.
+- Packet capture runs in Python with Scapy. NetWatch processed 3,000 to 7,000 packets per second on a laptop in the [performance measurement](docs/performance.md); a download that fills a 100 Mbit/s line is faster than that, so some packets are missed. It is suited to home and lab networks, not high-speed links.
 - Device discovery currently supports IPv4 devices only.
 - Domains of other devices are only visible when NetWatch runs on a router, gateway, or mirrored switch port.
 - Domains are not visible for DNS over HTTPS, Encrypted Client Hello (ECH), and QUIC (HTTP/3) traffic.
@@ -495,6 +508,9 @@ More: [Development](docs/development.md) — coverage, type hints, what the test
 - [x] Capture in a separate process and a health check
 - [x] Type hints, mypy and coverage in CI
 - [x] Network sweep detection (one source probing many devices)
+- [x] Learned per-device traffic (unusual traffic alerts)
+- [x] Optional password
+- [x] JavaScript tests and a performance benchmark
 - [ ] Evaluation with real recorded attack captures
 - [ ] IPv6 device discovery
 - [ ] Domain CSV export

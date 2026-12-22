@@ -6,7 +6,38 @@ All notable changes to NetWatch are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Unusual traffic detection** (`TRAFFIC_ANOMALY`), the first rule that
+  learns: each local device's packets per active minute are learned for 60
+  active minutes. After that, a minute with 5 times the usual amount, at
+  least 1,000 packets and fewer than a quarter of them answered raises an
+  alert. The reply condition keeps downloads and backups quiet. Learned
+  profiles are stored (database schema version 3) and survive a restart; the
+  Devices page shows each device's usual traffic. Three thresholds on the
+  Settings page.
+- Three evaluation scenarios with an hour of learning first: a camera joining
+  a botnet (detected in 20 seconds), a game download and a cloud backup (no
+  alerts). 12 / 14 attacks detected, 1 / 12 normal scenarios with an alarm.
+- **Optional password** (`NETWATCH_PASSWORD`): sign-in page, Sign Out in the
+  menu, API answers `401` and live updates are refused until signed in, five
+  wrong passwords lock sign-in for a minute.
+- **JavaScript tests** for the page scripts with Node's built-in test runner
+  and a small fake DOM (no npm packages), run in CI.
+- **Performance benchmark** (`python -m evaluation.benchmark`): packet
+  processing, database writes and page queries with a million stored packets.
+  Results in `docs/performance.md`.
+
 ### Changed
+
+- Packet processing is about 2.5 times faster: raw bytes are kept for PCAP
+  export instead of a full copy of every Scapy packet.
+- Packets are written in batches of up to 1,000 instead of 100, about 5 times
+  faster: opening and closing the database for every small batch was the
+  bottleneck.
+- `Referrer-Policy` is `same-origin` instead of `no-referrer`. With
+  `no-referrer` browsers send `Origin: null` for the app's own HTML forms, and
+  the sign-in form was rejected. Other sites still receive no referrer.
 
 - The menu stays on one line down to about 1,000 px wide and becomes an even
   4 + 4 grid on tablets, instead of leaving one or two buttons alone on a

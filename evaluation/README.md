@@ -52,6 +52,7 @@ a fixed seed, so every run gives the same numbers.
 | DNS tunnel / exfiltration | Uptime monitor, DHCP address reuse, speed test |
 | Host discovery with ARP (`nmap -sn`), a ping sweep (`fping -g`), and a very slow sweep | A router refreshing 35 devices with ARP |
 | A worm trying SMB (port 445) on 100 local addresses | A smart home hub polling 15 devices |
+| A security camera joining a botnet after an hour of normal traffic | A laptop downloading a game update, a NAS uploading a backup |
 
 ## What the Numbers Do Not Mean
 
@@ -62,7 +63,7 @@ a fixed seed, so every run gives the same numbers.
   at once; a busy device may cross a threshold that no single scenario does.
 - Results are for the **default thresholds**. Changing them on the Settings
   page moves the balance between missed attacks and false alarms.
-- 24 scenarios are a small sample. They are chosen to cover each rule and the
+- 27 scenarios are a small sample. They are chosen to cover each rule and the
   everyday traffic most likely to trip it, not to estimate real-world rates.
 
 ## Known Misses
@@ -110,4 +111,28 @@ rules.
 |---|---|---|
 | Attacks detected | 8 / 9 | 11 / 13 |
 | Normal scenarios with a false alarm (default settings) | 1 / 8 | 1 / 10 |
+| Extra or wrongly attributed alerts during attacks | 0 | 0 |
+
+## Unusual Traffic Rule
+
+The learning rule needs history, so its three scenarios first replay 65
+minutes of normal traffic (the default learning time is 60 active minutes)
+and then the event. Packets that only differ in time are built once and
+copied, so these long scenarios stay fast.
+
+| Scenario | What happens | Result |
+|---|---|---|
+| Security camera joins a botnet | About 11 packets a minute to its cloud server, then 3,000 unanswered UDP packets a minute to an internet server | Detected after 20 seconds (1,000 packets) |
+| Laptop downloads a game update | 15 to 60 packets a minute, then 1,200 acknowledgements a minute for 2,400 received data packets | No alert: the traffic is answered |
+| NAS uploads a backup | 5 to 25 packets a minute, then 1,500 data packets a minute, answered by 750 acknowledgements | No alert: the traffic is answered |
+
+Without the reply condition both normal scenarios would raise an alarm,
+because both devices send far more packets than they learned. None of the
+older rules catches the camera: the flood goes to one port of one internet
+server, which is neither a scan, a sweep, nor a SYN or ICMP flood.
+
+| | Before the rule | After |
+|---|---|---|
+| Attacks detected | 11 / 13 | 12 / 14 |
+| Normal scenarios with a false alarm (default settings) | 1 / 10 | 1 / 12 |
 | Extra or wrongly attributed alerts during attacks | 0 | 0 |

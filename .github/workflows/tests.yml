@@ -32,6 +32,19 @@ jobs:
       - name: Check types
         run: mypy
 
+  # Sayfa kodları (static/js) Node'un kendi test aracıyla sınanır;
+  # npm paketi gerekmez. Node, GitHub'ın Ubuntu makinelerinde kurulu.
+  javascript:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Run JavaScript tests
+        run: |
+          node --version
+          node --test tests/js/*.test.js
+
   test:
     runs-on: ubuntu-latest
 

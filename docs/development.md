@@ -19,10 +19,18 @@ python -m unittest discover -s tests -v
 Expected result:
 
 ```text
-Ran 140 tests
+Ran 171 tests
 
 OK
 ```
+
+The page scripts in `static/js` have their own tests, run with Node.js's built-in test runner. No npm packages are needed: [`tests/js/fake_dom.js`](../tests/js/fake_dom.js) is a small fake DOM, and each test runs `common.js` and a page script in a fresh `node:vm` context.
+
+```bash
+node --test tests/js/*.test.js     # 14 tests, Node.js 18 or newer
+```
+
+They check number and size formatting, that table cells show values as text (never as HTML), the alert badge in the menu, that changes are sent as JSON, which settings count as changed, search parameters, chart labels, the usual-traffic text on the Devices page, and that every page script loads without errors.
 
 Every test uses its own temporary folder, so the tests never touch `data/netwatch.db` or `logs/`. This is enforced in three ways:
 
@@ -68,6 +76,9 @@ Coverage includes the code that runs in the capture child process (`concurrency 
 | Web application | Pages, JSON API endpoints, security headers, Host header validation, CSRF protection of the cleanup, alert, and settings endpoints, templates without inline scripts |
 | Database | Packet search, CSV export, device tracking, retention cleanup, database compaction and size, device packet counters, filling empty history minutes |
 | Database upgrades | New databases get the latest version, every earlier schema upgrades with its data to the same schema as a new database, backups, rollback of a failed step, refusing newer databases, the unseen-alerts index |
+| Unusual traffic | Learning the usual amount per active minute, no alerts while learning, unanswered bursts reported once per episode and again after a quiet minute, answered downloads and uploads not reported, one spike not ruining the profile, replayed packets, profile limit, saving and loading profiles, cleanup of old profiles, live capture loading and saving them, thresholds from the settings |
+| Password | Pages redirect and the API answers 401 without sign-in, health check and static files stay open, sign-in and sign-out, wrong passwords and the one-minute lock, sign-in from other sites and with `Origin: null` rejected, `HttpOnly` and `SameSite=Strict` cookie, live updates refused before sign-in, everything open without a password |
+| Benchmark | The performance script runs on a small database and reports every measurement; generated packets are in capture order |
 | Threat detection | TCP and UDP port scans (without false alarms from DNS replies or many servers), network sweeps with ARP, ICMP, TCP and UDP probes (not replies, internet or broadcast addresses, or ARP probes), SYN floods from one or spoofed sources, ICMP floods without counting replies, DNS traffic, ARP spoofing, trusted devices, thresholds from environment variables, memory cleanup |
 | Detection accuracy | Every evaluation scenario has its expected result, attacks raise only the expected alert, saved PCAPs replay with the same alerts |
 | Packet search | Port, protocol, IP and time filters, whole-minute time ranges, invalid values ignored, values passed as SQL parameters |
@@ -82,6 +93,14 @@ Coverage includes the code that runs in the capture child process (`concurrency 
 | Device identification | Manufacturer lookup, private MAC detection, DHCP and mDNS hostnames, device names on the Devices page, this computer |
 
 </details>
+
+## Performance
+
+```bash
+python -m evaluation.benchmark
+```
+
+Measures packet processing, database writes and page queries with a million stored packets in a temporary folder. See [Performance](performance.md) for the latest numbers and what they changed.
 
 ## Detection Accuracy
 
