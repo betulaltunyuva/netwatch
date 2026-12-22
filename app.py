@@ -13,15 +13,19 @@ from flask import (
     abort,
     current_app,
     jsonify,
+    redirect,
     render_template,
     request,
     send_file,
+    session,
+    url_for,
 )
 from flask.typing import ResponseReturnValue
 from flask_socketio import SocketIO
 from werkzeug.wrappers import Response
 
 from alert_manager import acknowledge_alerts, get_alerts_data, get_new_alert_count
+from auth import LoginLimiter, is_safe_next_path, password_matches
 from capture_process import CaptureProcess, Monitor
 from config import NetWatchConfig, __version__
 from database import (
@@ -71,6 +75,7 @@ class NetWatchServices:
     detector: ThreatDetector
     socketio: SocketIO
     started_at: float = field(default_factory=monotonic)
+    login_limiter: LoginLimiter = field(default_factory=LoginLimiter)
 
 
 # Sayfalar ve API adresleri. create_app() bu
@@ -134,6 +139,11 @@ def create_app(
 
     app.config["SECRET_KEY"] = config.secret_key
 
+    # Oturum çerezi JavaScript'ten okunamaz ve başka sitelerden
+    # gelen isteklerle gönderilmez.
+    app.config["SESSION_COOKIE_HTTPONLY"] = True
+    app.config["SESSION_COOKIE_SAMESITE"] = "Strict"
+
     # Yalnızca bu adlarla gelen isteklere yanıt verilir.
     # Kötü niyetli bir sitenin alan adını 127.0.0.1'e
     # yönlendirip (DNS rebinding) verileri okumasını engeller.
@@ -150,6 +160,12 @@ def create_app(
         detector=monitor.detector,
         socketio=socketio,
     )
+
+    # Parola verildiyse giriş yapmamış tarayıcılar canlı
+    # güncellemelere bağlanamaz.
+    @socketio.on("connect")
+    def check_socket_sign_in(auth: Any = None) -> bool:
+        return is_signed_in(config)
 
     app.register_blueprint(main)
 
@@ -173,7 +189,11 @@ def add_security_headers(response: Response) -> Response:
 
     response.headers["X-Frame-Options"] = "DENY"
 
-    response.headers["Referrer-Policy"] = "no-referrer"
+    # Başka sitelere adres bilgisi gönderilmez. "no-referrer"
+    # kullanılmaz: o ayarda tarayıcılar NetWatch'ın kendi HTML
+    # formlarında (giriş, çıkış) Origin başlığını "null" yapar ve
+    # kaynak kontrolü formu reddeder.
+    response.headers["Referrer-Policy"] = "same-origin"
 
     # Sayfaların yalnızca kendi dosyalarını
     # yüklemesine ve yerel sunucuya bağlanmasına
@@ -228,6 +248,101 @@ def require_local_json_request() -> None:
 
     if origin is not None and origin not in get_services().config.allowed_origins:
         abort(403, description="Cross-origin requests are not allowed.")
+
+
+def is_signed_in(config: NetWatchConfig) -> bool:
+    """Parola yoksa herkes, varsa yalnızca giriş yapanlar."""
+
+    return config.password is None or session.get("signed_in") is True
+
+
+def check_request_origin() -> None:
+    """Form isteklerini yalnızca NetWatch'ın kendi sayfalarından kabul eder."""
+
+    origin = request.headers.get("Origin")
+
+    if origin is not None and origin not in get_services().config.allowed_origins:
+        abort(403, description="Cross-origin requests are not allowed.")
+
+
+# Parola istenmeden açılan adresler. Sağlık kontrolü trafik
+# verisi içermez; izleme betikleri giriş yapmadan kullanabilir.
+PUBLIC_ENDPOINTS = {"main.login", "main.health_api", "static"}
+
+
+@main.before_app_request
+def require_sign_in() -> ResponseReturnValue | None:
+    """NETWATCH_PASSWORD verildiyse girişi olmayan istekleri durdurur."""
+
+    if is_signed_in(get_services().config) or request.endpoint in PUBLIC_ENDPOINTS:
+        return None
+
+    if request.path.startswith("/api/"):
+        return jsonify({"error": "Sign in required."}), 401
+
+    return redirect(url_for("main.login", next=request.full_path.rstrip("?")))
+
+
+@main.route("/login", methods=["GET", "POST"])
+def login() -> ResponseReturnValue:
+    """Parola korumasında giriş sayfası."""
+
+    config = get_services().config
+    requested_path = request.args.get("next")
+
+    next_path = (
+        requested_path
+        if requested_path is not None and is_safe_next_path(requested_path)
+        else url_for("main.home")
+    )
+
+    if config.password is None:
+        return redirect(next_path)
+
+    if request.method == "GET":
+        return render_template("login.html", next_path=next_path, error=None)
+
+    check_request_origin()
+
+    limiter = get_services().login_limiter
+
+    if limiter.is_blocked():
+        error = "Too many failed attempts. Try again in a minute."
+        return render_template("login.html", next_path=next_path, error=error), 429
+
+    if not password_matches(config.password, request.form.get("password", "")):
+        limiter.record_failure()
+
+        logger.warning("Failed NetWatch sign-in attempt")
+
+        error = "Wrong password."
+        return render_template("login.html", next_path=next_path, error=error), 401
+
+    limiter.reset()
+
+    # Giriş öncesi oturum verisi taşınmaz (session fixation).
+    session.clear()
+    session["signed_in"] = True
+
+    return redirect(next_path)
+
+
+@main.route("/logout", methods=["POST"])
+def logout() -> ResponseReturnValue:
+    """Oturumu kapatır."""
+
+    check_request_origin()
+
+    session.clear()
+
+    return redirect(url_for("main.login"))
+
+
+@main.app_context_processor
+def add_password_status() -> dict[str, bool]:
+    """Menüde çıkış düğmesi yalnızca parola varsa görünür."""
+
+    return {"password_enabled": get_services().config.password is not None}
 
 
 @main.app_context_processor

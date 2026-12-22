@@ -81,4 +81,16 @@
 
         <span class="navigation-icon-text">Settings</span>
     </a>
+
+    {% if password_enabled %}
+        <form
+            method="post"
+            action="{{ url_for('main.logout') }}"
+            class="navigation-form"
+        >
+            <button type="submit" class="navigation-link navigation-button">
+                Sign Out
+            </button>
+        </form>
+    {% endif %}
 </nav>

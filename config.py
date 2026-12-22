@@ -52,6 +52,10 @@ class NetWatchConfig:
     interface: str | None = None
     # Paket yakalama web sunucusundan ayrı bir süreçte çalışır.
     capture_process: bool = True
+    # Verilirse sayfalar ve API yalnızca bu parolayla giriş
+    # yapıldıktan sonra açılır (aynı bilgisayarı kullanan
+    # başka kişilere karşı). None ise giriş istenmez.
+    password: str | None = field(default=None, repr=False)
 
     @property
     def database_path(self) -> Path:
@@ -82,6 +86,11 @@ class NetWatchConfig:
             "interface": environ.get("NETWATCH_INTERFACE", "").strip() or None,
             "capture_process": environ.get("NETWATCH_CAPTURE_PROCESS", "1") != "0",
         }
+
+        password = environ.get("NETWATCH_PASSWORD", "")
+
+        if password:
+            values["password"] = password
 
         secret_key = environ.get("NETWATCH_SECRET_KEY")
 

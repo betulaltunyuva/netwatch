@@ -126,6 +126,11 @@ h1 {
     .navigation-buttons .navigation-icon-text {
         display: inline;
     }
+
+    /* Parola açıkken 9 düğme: 3 + 3 + 3. */
+    .page-header > .navigation-buttons:has(.navigation-form) {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
 }
 
 
@@ -1300,4 +1305,25 @@ h1 {
 
 .settings-message.is-error {
     color: #fb7185;
+}
+
+
+/* Giriş sayfası (NETWATCH_PASSWORD verildiğinde) */
+.login-container {
+    max-width: 420px;
+}
+
+.login-panel .primary-button {
+    margin-top: 12px;
+    width: 100%;
+}
+
+/* Menüdeki çıkış düğmesi bağlantılarla aynı görünür. */
+.navigation-form {
+    display: contents;
+}
+
+.navigation-button {
+    font-family: inherit;
+    cursor: pointer;
 }

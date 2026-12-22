@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>NetWatch - Sign In</title>
+
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='style.css') }}"
+    >
+</head>
+
+<body>
+
+    <div class="container login-container">
+
+        <h1>NetWatch</h1>
+
+        <p class="subtitle">
+            Enter the NetWatch password to continue
+        </p>
+
+        <form
+            class="search-panel login-panel"
+            method="post"
+            action="{{ url_for('main.login', next=next_path) }}"
+        >
+
+            <div class="form-group">
+
+                <label for="password">Password</label>
+
+                <input
+                    type="password"
+                    id="password"
+                    name="password"
+                    autocomplete="current-password"
+                    autofocus
+                    required
+                >
+
+            </div>
+
+            {% if error %}
+                <p class="setting-error" role="alert">{{ error }}</p>
+            {% endif %}
+
+            <button type="submit" class="primary-button">
+                Sign In
+            </button>
+
+        </form>
+
+    </div>
+
+</body>
+
+</html>

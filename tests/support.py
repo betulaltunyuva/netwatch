@@ -53,7 +53,7 @@ def use_temporary_database(test, filename="test.db", initialize=True) -> Path:
     return database_path
 
 
-def create_test_app(test, monitor=None):
+def create_test_app(test, monitor=None, **config_options):
     """
     Geçici veri klasörü kullanan ve günlükleri dosyaya
     yazmayan bir uygulama oluşturur.
@@ -68,7 +68,9 @@ def create_test_app(test, monitor=None):
 
     register_cleanup(database.configure_database, database.DATABASE_PATH)
 
-    config = NetWatchConfig(data_dir=data_dir, log_dir=None, secret_key="test")
+    config = NetWatchConfig(
+        data_dir=data_dir, log_dir=None, secret_key="test", **config_options
+    )
 
     # Testler ayrı yakalama süreci başlatmaz; monitör aynı süreçte
     # çalışır ve hiç başlatılmaz (paket yakalanmaz).
