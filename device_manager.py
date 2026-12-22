@@ -248,9 +248,14 @@ def get_devices() -> list[dict[str, Any]]:
                 devices.last_seen,
                 devices.packet_count,
                 devices.hostname,
-                devices.hostname_source
+                devices.hostname_source,
+                device_baselines.mean_packets AS usual_packets_per_minute,
+                COALESCE(device_baselines.learned_minutes, 0) AS learned_minutes
 
             FROM devices
+
+            LEFT JOIN device_baselines
+                ON device_baselines.ip_address = devices.ip_address
 
             ORDER BY devices.last_seen DESC
             """
@@ -305,10 +310,13 @@ def get_device_summary(devices: list[dict[str, Any]] | None = None) -> dict[str,
     }
 
 
-def get_devices_data() -> dict[str, Any]:
+def get_devices_data(learning_minutes: int | None = None) -> dict[str, Any]:
     """
     Cihazlar sayfasında kullanılacak
     bütün verileri tek sözlükte toplar.
+
+    learning_minutes: olağandışı trafik tespitinin öğrenme
+    süresi; sayfa cihazın öğrenmesinin bitip bitmediğini gösterir.
     """
 
     devices = get_devices()
@@ -316,5 +324,6 @@ def get_devices_data() -> dict[str, Any]:
     return {
         "summary": get_device_summary(devices),
         "devices": devices,
+        "learning_minutes": learning_minutes,
         "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     }

@@ -696,6 +696,20 @@ def cleanup_old_records(days: Any = 30) -> dict[str, Any]:
             (time_modifier,),
         )
 
+        # Saklama süresi boyunca öğrenmesi güncellenmeyen
+        # (ağda görülmeyen) cihazların profilleri de silinir.
+        connection.execute(
+            """
+            DELETE FROM device_baselines
+            WHERE updated_at < datetime(
+                'now',
+                'localtime',
+                ?
+            )
+            """,
+            (time_modifier,),
+        )
+
         deleted_packets = packet_cursor.rowcount
         deleted_alerts = alert_cursor.rowcount
         deleted_devices = device_cursor.rowcount
@@ -712,3 +726,43 @@ def cleanup_old_records(days: Any = 30) -> dict[str, Any]:
         "deleted_devices": deleted_devices,
         "deleted_domains": deleted_domains,
     }
+
+
+def save_device_baselines(rows: list[dict[str, Any]]) -> None:
+    """Cihazların öğrenilmiş trafiğini kaydeder (baseline.py)."""
+
+    if not rows:
+        return
+
+    updated_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    with get_connection() as connection:
+        connection.executemany(
+            """
+            INSERT INTO device_baselines (
+                ip_address, mean_packets, variance, learned_minutes, updated_at
+            )
+            VALUES (:ip_address, :mean_packets, :variance, :learned_minutes, :updated_at)
+            ON CONFLICT(ip_address) DO UPDATE SET
+                mean_packets = excluded.mean_packets,
+                variance = excluded.variance,
+                learned_minutes = excluded.learned_minutes,
+                updated_at = excluded.updated_at
+            """,
+            [{**row, "updated_at": updated_at} for row in rows],
+        )
+
+
+def load_device_baselines() -> list[dict[str, Any]]:
+    """Kaydedilmiş cihaz profillerini, en son güncellenenler önce, döndürür."""
+
+    with get_connection() as connection:
+        rows = connection.execute(
+            """
+            SELECT ip_address, mean_packets, variance, learned_minutes, updated_at
+            FROM device_baselines
+            ORDER BY updated_at DESC
+            """
+        ).fetchall()
+
+    return [dict(row) for row in rows]

@@ -95,9 +95,31 @@ function updateDeviceSummary(summary) {
 
 
 /*
+ * Cihazın öğrenilmiş normal trafiğini yazıya çevirir:
+ * öğrenme bittiyse "~12 packets/min", sürüyorsa ilerleme.
+ */
+function describeUsualTraffic(device, learningMinutes) {
+
+    const learned = Number(device.learned_minutes) || 0;
+
+    if (!learned || device.usual_packets_per_minute == null) {
+        return "Not learned yet";
+    }
+
+    if (learningMinutes && learned < learningMinutes) {
+        return "Learning (" + learned + " / " + learningMinutes + " min)";
+    }
+
+    const usual = Number(device.usual_packets_per_minute);
+
+    return "~" + formatNumber(Math.round(usual)) + " packets/min";
+}
+
+
+/*
  * Cihaz tablosunu günceller.
  */
-function updateDevicesTable(devices) {
+function updateDevicesTable(devices, learningMinutes) {
 
     const tableBody = document.getElementById(
         "devices-table-body"
@@ -113,7 +135,7 @@ function updateDevicesTable(devices) {
             "No local network devices detected yet."
         );
 
-        cell.colSpan = 8;
+        cell.colSpan = 9;
 
         row.appendChild(cell);
         tableBody.appendChild(row);
@@ -171,6 +193,10 @@ function updateDevicesTable(devices) {
         );
 
         row.appendChild(
+            createCell(describeUsualTraffic(device, learningMinutes))
+        );
+
+        row.appendChild(
             createTopDomainsCell(device)
         );
 
@@ -206,7 +232,8 @@ async function loadDevices() {
         );
 
         updateDevicesTable(
-            data.devices
+            data.devices,
+            data.learning_minutes
         );
 
         updatedAt.textContent =

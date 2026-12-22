@@ -5,7 +5,12 @@ from threading import Lock
 from time import monotonic, time
 from typing import Any
 
-from database import save_alerts, save_packets
+from database import (
+    load_device_baselines,
+    save_alerts,
+    save_device_baselines,
+    save_packets,
+)
 from detector import Alert, ThreatDetector
 from device_identity import extract_hostnames
 from device_manager import is_local_ip, save_device_hostnames, save_devices
@@ -50,10 +55,16 @@ class NetworkMonitor:
     MAX_PENDING_PACKETS = 50000
     MAX_PENDING_ALERTS = 5000
 
-    # Paketler veritabanına tek tek değil,
-    # toplu olarak kaydedilir.
-    DATABASE_BATCH_SIZE = 100
+    # Paketler veritabanına tek tek değil, en geç her saniye
+    # ya da 1.000 paket birikince toplu olarak kaydedilir. Her
+    # kayıtta bağlantı açılıp kapandığı için küçük gruplar yavaştır:
+    # 100'lük gruplar saniyede ~2.600, 1.000'lik gruplar ~13.000
+    # paket yazar (docs/performance.md).
+    DATABASE_BATCH_SIZE = 1000
     DATABASE_FLUSH_INTERVAL = 1
+
+    # Öğrenilmiş cihaz trafiği bu aralıkla kaydedilir (saniye).
+    BASELINE_SAVE_INTERVAL = 60
 
     # Yakalama başladıktan sonra hata kontrolü
     # için beklenecek süre (saniye).
@@ -93,7 +104,12 @@ class NetworkMonitor:
 
         self.security_alerts: deque[Alert] = deque(maxlen=10)
 
-        self.raw_packets: deque[Any] = deque(maxlen=self.RAW_PACKET_BUFFER_SIZE)
+        # PCAP dışa aktarımı için (paket sınıfı, ham baytlar, zaman).
+        # Scapy paketinin kopyası yerine baytlar tutulur; kopyalama
+        # paket işleme süresinin yaklaşık yarısını alıyordu.
+        self.raw_packets: deque[tuple[Any, bytes, float]] = deque(
+            maxlen=self.RAW_PACKET_BUFFER_SIZE
+        )
 
         self.device_last_updates: dict[str, float] = {}
 
@@ -125,6 +141,12 @@ class NetworkMonitor:
 
         # Son paketin geldiği an (Unix zamanı); sağlık kontrolü için.
         self.last_packet_time: float | None = None
+
+        # Öğrenilmiş cihaz trafiği yalnızca canlı yakalamada
+        # veritabanından yüklenir ve kaydedilir; kayıtlı trafiği
+        # oynatan değerlendirme veritabanına dokunmaz.
+        self.baselines_enabled = False
+        self.last_baseline_save = monotonic()
 
     def start(self) -> bool:
         """Paket yakalamayı arka planda başlatır."""
@@ -167,6 +189,8 @@ class NetworkMonitor:
             self.running = True
             self.sample_mode = False
             self.capture_error = None
+
+            self.load_baselines()
 
             logger.info(
                 "Live packet capture started on %s.",
@@ -380,6 +404,10 @@ class NetworkMonitor:
 
         captured_at = datetime.now()
 
+        # Yakalanan paketin baytları Scapy'de hazır tutulur; bir kez
+        # alınıp hem uzunluk hem PCAP arabelleği için kullanılır.
+        raw_bytes = bytes(packet)
+
         captured_at_text = captured_at.strftime("%Y-%m-%d %H:%M:%S")
 
         protocol = "OTHER"
@@ -417,7 +445,7 @@ class NetworkMonitor:
             "protocol": protocol,
             "source_port": source_port,
             "destination_port": destination_port,
-            "packet_length": len(packet),
+            "packet_length": len(raw_bytes),
         }
 
         recent_packet = {
@@ -425,7 +453,7 @@ class NetworkMonitor:
             "source": ip_layer.src,
             "destination": ip_layer.dst,
             "protocol": protocol,
-            "length": len(packet),
+            "length": len(raw_bytes),
         }
 
         self.track_device(
@@ -460,9 +488,7 @@ class NetworkMonitor:
 
             logger.exception("Packet threat analysis failed")
 
-        # Kopyalama yavaş bir işlemdir; kilidi
-        # tutmadan önce yapılır.
-        raw_packet = packet.copy()
+        raw_packet = (type(packet), raw_bytes, get_packet_time(packet))
 
         with self.lock:
             self.total_packets += 1
@@ -654,11 +680,45 @@ class NetworkMonitor:
 
             self.pending_alerts.append(alert)
 
+    def load_baselines(self) -> None:
+        """Kaydedilmiş cihaz profillerini dedektöre yükler."""
+
+        try:
+            self.detector.baseline.load(load_device_baselines())
+
+        except Exception:
+            logger.exception("Learned device traffic could not be loaded")
+
+        self.baselines_enabled = True
+
+    def save_baselines(self, force: bool = False) -> None:
+        """Değişen cihaz profillerini belirli aralıklarla kaydeder."""
+
+        if not self.baselines_enabled:
+            return
+
+        current_time = monotonic()
+
+        if not force and (
+            current_time - self.last_baseline_save < self.BASELINE_SAVE_INTERVAL
+        ):
+            return
+
+        self.last_baseline_save = current_time
+
+        try:
+            save_device_baselines(self.detector.baseline.export_changed())
+
+        except Exception:
+            logger.exception("Learned device traffic could not be saved")
+
     def flush_database(self, force: bool = False) -> int:
         """
         Bekleyen paketleri ve uyarıları
         SQLite veritabanına toplu kaydeder.
         """
+
+        self.save_baselines(force)
 
         current_time = monotonic()
 
@@ -752,12 +812,22 @@ class NetworkMonitor:
 
     def get_capture_packets(self) -> list[Any]:
         """
-        PCAP dışa aktarımı için ham
-        paketlerin kopyasını döndürür.
+        PCAP dışa aktarımı için bellekteki paketleri
+        ham baytlarından yeniden oluşturur.
         """
 
         with self.lock:
-            return [packet.copy() for packet in self.raw_packets]
+            stored_packets = list(self.raw_packets)
+
+        packets = []
+
+        for packet_class, raw_bytes, packet_time in stored_packets:
+            packet = packet_class(raw_bytes)
+            packet.time = packet_time
+
+            packets.append(packet)
+
+        return packets
 
     def export_capture_pcap(self) -> tuple[bytes, str] | None:
         """

@@ -3,9 +3,11 @@ import os
 from collections import defaultdict, deque
 from collections.abc import Callable
 from datetime import datetime
+from functools import lru_cache
 from time import time
 from typing import Any
 
+from baseline import TrafficBaseline
 from logger import get_logger
 
 logger = get_logger(__name__)
@@ -56,6 +58,16 @@ class ThreatDetector:
     SWEEP_WINDOW = 15
     SWEEP_HOST_LIMIT = 20
 
+    # Olağandışı trafik (öğrenen tespit, baseline.py): her yerel
+    # cihazın dakikalık paket sayısı öğrenilir. Öğrenme süresi
+    # dolunca bir dakikadaki paket sayısı hem alışılmışın
+    # ANOMALY_MULTIPLIER katını hem de ANOMALY_MIN_PACKETS
+    # değerini (ve ortalamanın 4 standart sapma üstünü) aşarsa
+    # ve paketlerin çoğuna cevap gelmezse uyarı verilir.
+    ANOMALY_LEARNING_MINUTES = 60
+    ANOMALY_MULTIPLIER = 5
+    ANOMALY_MIN_PACKETS = 1000
+
     # Aynı uyarının tekrar oluşturulması için
     # geçmesi gereken süre.
     ALERT_COOLDOWN = 30
@@ -84,6 +96,9 @@ class ThreatDetector:
         "UDP_SCAN_PORT_LIMIT",
         "SWEEP_WINDOW",
         "SWEEP_HOST_LIMIT",
+        "ANOMALY_LEARNING_MINUTES",
+        "ANOMALY_MULTIPLIER",
+        "ANOMALY_MIN_PACKETS",
         "ALERT_COOLDOWN",
         "ARP_SPOOF_WINDOW",
     )
@@ -142,6 +157,9 @@ class ThreatDetector:
 
         # IP adresi -> (MAC adresi, son görülme zamanı)
         self.arp_table: dict[str, tuple[str, float]] = {}
+
+        # Cihaz başına öğrenilmiş normal trafik.
+        self.baseline = TrafficBaseline()
 
         self.last_state_cleanup = time()
 
@@ -705,6 +723,44 @@ class ThreatDetector:
             source_ip=ip_value,
         )
 
+    def detect_traffic_anomaly(
+        self, source_ip: str, current_time: float
+    ) -> Alert | None:
+        """
+        Yerel bir cihaz bir dakikada alışılmışın çok üstünde
+        paket gönderiyor mu? Cihazın öğrenilmiş trafiğine bakar.
+        """
+
+        if not is_local_unicast(source_ip):
+            return None
+
+        # Ayarlar sayfası eşikleri dedektörde değiştirir.
+        self.baseline.learning_minutes = self.ANOMALY_LEARNING_MINUTES
+        self.baseline.multiplier = self.ANOMALY_MULTIPLIER
+        self.baseline.minimum_packets = self.ANOMALY_MIN_PACKETS
+
+        anomaly = self.baseline.add_packet(source_ip, current_time)
+
+        if anomaly is None:
+            return None
+
+        if not self.can_create_alert("TRAFFIC_ANOMALY", source_ip, current_time):
+            return None
+
+        return self.create_alert(
+            alert_type="TRAFFIC_ANOMALY",
+            severity="MEDIUM",
+            message=(
+                f"Unusual traffic volume from {source_ip}. "
+                f"{anomaly.packets:,} packets were sent within a minute and "
+                f"only {anomaly.received_packets:,} were received; "
+                f"this device usually sends about "
+                f"{anomaly.usual_packets:,.0f} packets in an active minute "
+                f"(learned over {anomaly.learned_minutes:,} minutes)."
+            ),
+            source_ip=source_ip,
+        )
+
     def analyze_packet(
         self,
         source_ip: str,
@@ -731,8 +787,18 @@ class ThreatDetector:
         if current_time - self.last_state_cleanup >= self.STATE_CLEANUP_INTERVAL:
             self.cleanup_inactive_sources(current_time)
 
+        # Cevaplar alan cihazın profiline sayılır; güvenilir
+        # cihazların gönderdiği cevaplar da buna dahildir.
+        if destination_ip is not None and is_local_unicast(destination_ip):
+            self.baseline.add_received(destination_ip, current_time)
+
         if source_ip in self.trusted_ips:
             return detected_alerts
+
+        anomaly_alert = self.detect_traffic_anomaly(source_ip, current_time)
+
+        if anomaly_alert is not None:
+            detected_alerts.append(anomaly_alert)
 
         if protocol == "TCP":
             port_scan_alert = self.detect_port_scan(
@@ -847,6 +913,7 @@ LOCAL_NETWORKS = tuple(
 )
 
 
+@lru_cache(maxsize=4096)
 def is_local_unicast(ip_value: str) -> bool:
     """
     Adres yerel ağdaki tek bir cihaz mı?

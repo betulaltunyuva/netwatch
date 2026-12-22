@@ -25,6 +25,24 @@ DETECTOR_SETTINGS = {
     "DNS_PACKET_LIMIT": (2, 1000000, "packets", "DNS packets for high DNS traffic"),
     "SWEEP_WINDOW": (1, 3600, "seconds", "Network sweep time window"),
     "SWEEP_HOST_LIMIT": (2, 65535, "devices", "Different local devices for a sweep"),
+    "ANOMALY_LEARNING_MINUTES": (
+        10,
+        10080,
+        "minutes",
+        "Learning time for unusual traffic",
+    ),
+    "ANOMALY_MULTIPLIER": (
+        2,
+        1000,
+        "× usual",
+        "Unusual traffic: times the usual amount",
+    ),
+    "ANOMALY_MIN_PACKETS": (
+        10,
+        1000000,
+        "packets",
+        "Unusual traffic: packets in a minute",
+    ),
     "ARP_SPOOF_WINDOW": (10, 86400, "seconds", "ARP spoofing time window"),
     "ALERT_COOLDOWN": (1, 3600, "seconds", "Minimum time between repeated alerts"),
 }

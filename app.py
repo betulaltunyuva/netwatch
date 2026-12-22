@@ -310,7 +310,9 @@ def devices_api() -> Response:
     JSON olarak döndürür.
     """
 
-    return jsonify(get_devices_data())
+    detector = get_services().detector
+
+    return jsonify(get_devices_data(detector.ANOMALY_LEARNING_MINUTES))
 
 
 @main.route("/domains")

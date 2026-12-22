@@ -60,7 +60,7 @@ class ScenarioResult:
     @property
     def time_to_detect(self) -> float | None:
         matches = self.matching_alerts()
-        return matches[0][2] if matches else None
+        return round(matches[0][2] - self.scenario.attack_start, 3) if matches else None
 
     @property
     def unexpected_alerts(self) -> list[DetectedAlert]:

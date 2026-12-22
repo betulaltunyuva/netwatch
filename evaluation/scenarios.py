@@ -72,6 +72,9 @@ class Scenario:
     build: Callable[[random.Random], list[Packet]]
     # Ayarlar sayfasında güvenilir olarak işaretlenmiş cihazlar.
     trusted_ips: tuple[str, ...] = ()
+    # Saldırının başladığı an (senaryo başından saniye). Öğrenen
+    # tespit senaryolarında önce normal trafik oynatılır.
+    attack_start: float = 0.0
 
 
 # Bilinen yerel cihazların MAC adresleri. İnternete giden
@@ -644,6 +647,113 @@ def build_smart_home_hub(rng: random.Random) -> list[Packet]:
     return sorted(packets, key=lambda packet: packet.time)
 
 
+# --- Öğrenen tespit (olağandışı trafik) -------------------------------------
+
+# Öğrenme süresinden (varsayılan 60 dakika) biraz uzun normal trafik.
+LEARNING_MINUTES = 65
+LEARNED_AT = LEARNING_MINUTES * 60
+
+CAMERA_IP = "192.168.1.45"
+CAMERA_MAC = "02:1a:11:c0:ff:45"
+CLOUD_IP = "203.0.113.80"
+
+
+def repeat(packet: Packet, offsets: list[float]) -> list[Packet]:
+    """
+    Aynı paketi verilen zamanlarda tekrarlar. Baytlar bir kez
+    oluşturulur; uzun senaryolar böylece hızlı üretilir.
+    """
+
+    raw = bytes(packet)
+    packets: list[Packet] = []
+
+    for offset in offsets:
+        captured = Ether(raw)
+        captured.time = START_TIME + offset
+        packets.append(captured)
+
+    return packets
+
+
+def normal_minutes(
+    rng: random.Random,
+    device_mac: str,
+    device_ip: str,
+    low: int,
+    high: int,
+    server_port: int,
+) -> list[Packet]:
+    """
+    Cihazın öğrenme süresi boyunca her dakika low-high arası
+    paket gönderip aynı kadar cevap aldığı normal trafik.
+    """
+
+    sent = frame(device_mac, CLOUD_IP) / IP(src=device_ip, dst=CLOUD_IP)
+    sent = sent / TCP(sport=50000, dport=server_port, flags="PA") / Raw(b"x")
+    reply = frame(ROUTER_MAC, device_ip) / IP(src=CLOUD_IP, dst=device_ip)
+    reply = reply / TCP(sport=server_port, dport=50000, flags="A")
+
+    offsets: list[float] = []
+
+    for minute in range(LEARNING_MINUTES):
+        count = rng.randint(low, high)
+        offsets.extend(minute * 60 + index * 60 / count for index in range(count))
+
+    packets = repeat(sent, offsets) + repeat(reply, [o + 0.01 for o in offsets])
+
+    return sorted(packets, key=lambda packet: packet.time)
+
+
+def build_iot_botnet_flood(rng: random.Random) -> list[Packet]:
+    # Bir güvenlik kamerası saatlerce bulut sunucusuyla az miktarda
+    # konuşur; sonra bir bot ağına katılıp bir internet sunucusuna
+    # UDP flood gönderir (Mirai benzeri). Paketlere cevap gelmez.
+    packets = normal_minutes(rng, CAMERA_MAC, CAMERA_IP, 8, 14, 8883)
+
+    flood = frame(CAMERA_MAC, "198.51.100.20") / IP(src=CAMERA_IP, dst="198.51.100.20")
+    flood = flood / UDP(sport=41000, dport=80) / Raw(b"x" * 64)
+
+    return packets + repeat(flood, [LEARNED_AT + index * 0.02 for index in range(1500)])
+
+
+def build_game_download(rng: random.Random) -> list[Packet]:
+    # Dizüstü bilgisayar normal kullanımdan sonra bir dakika boyunca
+    # büyük bir oyun güncellemesi indirir: her iki veri paketine
+    # bir onay (ACK) paketi gönderir. Gönderilen 1.200 onay paketi
+    # alışılmışın çok üstündedir ama cevapsız değildir.
+    packets = normal_minutes(rng, LAPTOP_MAC, LAPTOP_IP, 15, 60, 443)
+
+    data = frame(ROUTER_MAC, LAPTOP_IP) / IP(src=CLOUD_IP, dst=LAPTOP_IP)
+    data = data / TCP(sport=443, dport=51000, flags="A") / Raw(b"x" * 1200)
+    ack = frame(LAPTOP_MAC, CLOUD_IP) / IP(src=LAPTOP_IP, dst=CLOUD_IP)
+    ack = ack / TCP(sport=51000, dport=443, flags="A")
+
+    data_times = [LEARNED_AT + index * 0.025 for index in range(2400)]
+    ack_times = [time + 0.001 for time in data_times[1::2]]
+
+    download = repeat(data, data_times) + repeat(ack, ack_times)
+
+    return packets + sorted(download, key=lambda packet: packet.time)
+
+
+def build_cloud_backup(rng: random.Random) -> list[Packet]:
+    # NAS sakin geçen bir saatten sonra bir dakika boyunca buluta
+    # yedek yükler; sunucu her iki veri paketine bir onay gönderir.
+    packets = normal_minutes(rng, NAS_MAC, NAS_IP, 5, 25, 443)
+
+    data = frame(NAS_MAC, CLOUD_IP) / IP(src=NAS_IP, dst=CLOUD_IP)
+    data = data / TCP(sport=52000, dport=443, flags="PA") / Raw(b"x" * 1200)
+    ack = frame(ROUTER_MAC, NAS_IP) / IP(src=CLOUD_IP, dst=NAS_IP)
+    ack = ack / TCP(sport=443, dport=52000, flags="A")
+
+    data_times = [LEARNED_AT + index * 0.04 for index in range(1500)]
+    ack_times = [time + 0.005 for time in data_times[1::2]]
+
+    upload = repeat(data, data_times) + repeat(ack, ack_times)
+
+    return packets + sorted(upload, key=lambda packet: packet.time)
+
+
 SCENARIOS = [
     Scenario("nmap-syn-scan", "nmap SYN scan (-sS, default timing)", "attack",
              "1,000 TCP ports on one device in about 2 seconds",
@@ -684,6 +794,9 @@ SCENARIOS = [
     Scenario("slow-arp-sweep", "Very slow host discovery", "attack",
              "One ARP request every 3 seconds for 3 minutes",
              "NETWORK_SWEEP", ATTACKER_IP, build_slow_arp_sweep),
+    Scenario("iot-botnet-flood", "Security camera joins a botnet (Mirai-like)", "attack",
+             "65 minutes of normal traffic, then 3,000 unanswered UDP packets per minute",
+             "TRAFFIC_ANOMALY", CAMERA_IP, build_iot_botnet_flood, attack_start=LEARNED_AT),
     Scenario("web-browsing", "Opening 12 websites", "benign",
              "DNS lookups and 48 HTTPS / HTTP connections in 10 seconds",
              None, None, build_web_browsing),
@@ -717,4 +830,10 @@ SCENARIOS = [
     Scenario("smart-home-hub", "Smart home hub polling 15 devices", "benign",
              "HTTP connection to each device every 30 seconds",
              None, None, build_smart_home_hub),
+    Scenario("game-download", "Laptop downloads a large game update", "benign",
+             "65 minutes of normal use, then 2,400 packets in, 1,200 out in a minute",
+             None, None, build_game_download),
+    Scenario("cloud-backup", "NAS uploads a backup to the cloud", "benign",
+             "A quiet hour, then 1,500 packets out, 750 in within a minute",
+             None, None, build_cloud_backup),
 ]  # fmt: skip

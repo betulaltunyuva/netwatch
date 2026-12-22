@@ -190,9 +190,33 @@ def index_unseen_alerts(connection: sqlite3.Connection) -> None:
     )
 
 
+# --- 3: öğrenilmiş cihaz trafiği -----------------------------------------
+
+
+def create_device_baselines(connection: sqlite3.Connection) -> None:
+    """
+    Cihaz başına öğrenilmiş normal trafik (baseline.py).
+    Kaydedilir; böylece NetWatch yeniden başlayınca öğrenme
+    baştan başlamaz.
+    """
+
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS device_baselines (
+            ip_address TEXT PRIMARY KEY,
+            mean_packets REAL NOT NULL,
+            variance REAL NOT NULL,
+            learned_minutes INTEGER NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+        """
+    )
+
+
 MIGRATIONS = [
     Migration(1, "Create the NetWatch 1.0 schema", create_schema_v1),
     Migration(2, "Index unseen alerts", index_unseen_alerts),
+    Migration(3, "Store learned device traffic", create_device_baselines),
 ]
 
 SCHEMA_VERSION = MIGRATIONS[-1].version
