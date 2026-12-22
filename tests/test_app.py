@@ -57,6 +57,20 @@ class AppRouteTests(unittest.TestCase):
 
                 self.assertTrue(response.is_json)
 
+    def test_csv_downloads_are_available(self):
+        for path in (
+            "/export/packets.csv?limit=10",
+            "/export/alerts.csv?limit=10",
+            "/export/domains.csv?minutes=10080",
+        ):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(response.mimetype == "text/csv")
+                self.assertIn("attachment", response.headers["Content-Disposition"])
+                response.close()
+
     def test_security_headers_are_set(self):
         response = self.client.get("/")
 

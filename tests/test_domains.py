@@ -1,8 +1,11 @@
+import csv
 import importlib.util
 import unittest
 from datetime import datetime, timedelta
+from io import StringIO
 
 import database
+from device_manager import save_device_hostnames
 from domain_extractor import (
     ClientHelloBuffer,
     DomainExtractor,
@@ -16,6 +19,7 @@ from domain_manager import (
     get_top_domains_by_device,
     save_domain_visits,
 )
+from export_manager import create_domain_csv
 from tests.support import use_temporary_database
 
 SCAPY_AVAILABLE = importlib.util.find_spec("scapy") is not None
@@ -304,6 +308,90 @@ class DomainStorageTests(unittest.TestCase):
         self.assertEqual(get_domains_data(minutes="abc")["minutes"], 1440)
 
         self.assertEqual(get_domains_data(minutes=999999)["minutes"], 1440)
+
+
+class DomainCsvTests(unittest.TestCase):
+    def setUp(self):
+        use_temporary_database(self)
+
+    def visit(self, device_ip, domain, source, seen_at, hits):
+        return {
+            "device_ip": device_ip,
+            "domain": domain,
+            "source": source,
+            "period_start": get_period_start(seen_at),
+            "first_seen": seen_at,
+            "last_seen": seen_at,
+            "hit_count": hits,
+        }
+
+    def read_rows(self, export):
+        text = export["buffer"].getvalue().decode("utf-8-sig")
+        return list(csv.reader(StringIO(text)))
+
+    def test_one_row_per_device_and_domain_within_the_range(self):
+        now = datetime.now()
+        recent = now.strftime("%Y-%m-%d %H:%M:%S")
+        earlier = (now - timedelta(hours=2)).strftime("%Y-%m-%d %H:%M:%S")
+        old = (now - timedelta(days=3)).strftime("%Y-%m-%d %H:%M:%S")
+
+        save_device_hostnames(
+            [
+                {
+                    "ip_address": "192.168.1.5",
+                    "mac_address": "02:00:00:00:00:05",
+                    "seen_at": recent,
+                    "hostname": "=cmd|' /C calc'!A0",
+                    "hostname_source": "DHCP",
+                }
+            ]
+        )
+        save_domain_visits(
+            [
+                self.visit("192.168.1.5", "www.example.com", "DNS", earlier, 3),
+                self.visit("192.168.1.5", "www.example.com", "TLS", recent, 2),
+                self.visit("192.168.1.6", "example.org", "HTTP", recent, 1),
+                self.visit("192.168.1.6", "old.example.net", "DNS", old, 9),
+            ]
+        )
+
+        export = create_domain_csv(minutes=1440)
+        rows = self.read_rows(export)
+
+        self.assertEqual(
+            rows[0],
+            [
+                "Device",
+                "Device IP",
+                "Domain",
+                "Sources",
+                "Hits",
+                "First Seen",
+                "Last Seen",
+            ],
+        )
+        self.assertEqual(export["record_count"], 2)
+        self.assertTrue(export["filename"].startswith("netwatch_domains_"))
+
+        by_domain = {row[2]: row for row in rows[1:]}
+
+        # Aynı cihaz ve alan adının saatlik satırları birleşir.
+        self.assertEqual(by_domain["www.example.com"][1], "192.168.1.5")
+        self.assertEqual(by_domain["www.example.com"][3], "DNS TLS")
+        self.assertEqual(by_domain["www.example.com"][4], "5")
+        self.assertEqual(by_domain["www.example.com"][5], earlier)
+        self.assertEqual(by_domain["www.example.com"][6], recent)
+
+        # Ağdan gelen cihaz adı formül olarak çalışmaz.
+        self.assertEqual(by_domain["www.example.com"][0], "'=cmd|' /C calc'!A0")
+
+        # Aralık dışındaki ziyaret yazılmaz; 7 günde görünür.
+        self.assertNotIn("old.example.net", by_domain)
+        self.assertEqual(create_domain_csv(minutes=10080)["record_count"], 3)
+
+    def test_invalid_range_falls_back_to_24_hours(self):
+        self.assertEqual(create_domain_csv(minutes="abc")["minutes"], 1440)
+        self.assertEqual(create_domain_csv(minutes=999)["minutes"], 1440)
 
 
 if __name__ == "__main__":

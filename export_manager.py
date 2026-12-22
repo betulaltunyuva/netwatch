@@ -7,6 +7,11 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 from database import get_connection
+from domain_manager import (
+    build_domain_filters,
+    get_device_label,
+    normalize_domain_minutes,
+)
 from packet_search import build_packet_filters
 
 # CSV dosyasına en fazla kaç paket
@@ -16,6 +21,10 @@ MAX_CSV_PACKETS = 50000
 # CSV dosyasına en fazla kaç güvenlik
 # uyarısı yazılabileceğini belirler.
 MAX_CSV_ALERTS = 10000
+
+# Alan adı CSV dosyasındaki en fazla satır
+# (cihaz ve alan adı çifti) sayısı.
+MAX_CSV_DOMAINS = 50000
 
 # Excel ve benzeri programlar bu karakterlerle başlayan
 # hücreleri formül olarak çalıştırabilir (CSV injection).
@@ -224,6 +233,88 @@ def create_alert_csv(limit: Any = 10000) -> dict[str, Any]:
     }
 
 
+def create_domain_csv(minutes: Any = 1440) -> dict[str, Any]:
+    """
+    Seçilen süredeki alan adı etkinliğini cihaz ve alan
+    adı başına bir satır olarak CSV dosyasına hazırlar.
+    """
+
+    minutes = normalize_domain_minutes(minutes)
+    where_sql, parameters = build_domain_filters(minutes, "", "")
+
+    with get_connection() as connection:
+        rows = connection.execute(
+            f"""
+            SELECT
+                domain_visits.device_ip,
+                devices.hostname,
+                devices.mac_address,
+                domain_visits.domain,
+                GROUP_CONCAT(DISTINCT domain_visits.source) AS sources,
+                SUM(domain_visits.hit_count) AS hits,
+                MIN(domain_visits.first_seen) AS first_seen,
+                MAX(domain_visits.last_seen) AS last_seen
+            FROM domain_visits
+            LEFT JOIN devices
+                ON devices.ip_address = domain_visits.device_ip
+            {where_sql}
+            GROUP BY domain_visits.device_ip, domain_visits.domain
+            ORDER BY last_seen DESC
+            LIMIT ?
+            """,
+            parameters + [MAX_CSV_DOMAINS],
+        ).fetchall()
+
+    text_buffer = StringIO(newline="")
+
+    csv_writer = csv.writer(text_buffer)
+
+    csv_writer.writerow(
+        [
+            "Device",
+            "Device IP",
+            "Domain",
+            "Sources",
+            "Hits",
+            "First Seen",
+            "Last Seen",
+        ]
+    )
+
+    for row in rows:
+        sources = sorted(set((row["sources"] or "").split(",")) - {""})
+
+        # Cihaz adları ağdan (DHCP, mDNS) gelir; formül
+        # gibi başlayan bir ad da düz metin olarak yazılır.
+        write_safe_row(
+            csv_writer,
+            [
+                get_device_label(row["device_ip"], row["hostname"], row["mac_address"]),
+                row["device_ip"],
+                row["domain"],
+                " ".join(sources),
+                row["hits"],
+                row["first_seen"],
+                row["last_seen"],
+            ],
+        )
+
+    csv_bytes = text_buffer.getvalue().encode("utf-8-sig")
+
+    file_buffer = BytesIO(csv_bytes)
+
+    file_buffer.seek(0)
+
+    file_name = "netwatch_domains_" + datetime.now().strftime("%Y%m%d_%H%M%S") + ".csv"
+
+    return {
+        "buffer": file_buffer,
+        "filename": file_name,
+        "record_count": len(rows),
+        "minutes": minutes,
+    }
+
+
 def create_pcap_export(packets: list[Any]) -> dict[str, Any] | None:
     """
     Bellekte tutulan ham ağ paketlerini
@@ -288,4 +379,5 @@ def get_export_information() -> dict[str, Any]:
         "saved_alerts": alert_result["record_count"],
         "maximum_packet_csv": MAX_CSV_PACKETS,
         "maximum_alert_csv": MAX_CSV_ALERTS,
+        "maximum_domain_csv": MAX_CSV_DOMAINS,
     }

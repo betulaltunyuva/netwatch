@@ -24,6 +24,9 @@ All notable changes to NetWatch are listed here. The format follows
   wrong passwords lock sign-in for a minute.
 - **JavaScript tests** for the page scripts with Node's built-in test runner
   and a small fake DOM (no npm packages), run in CI.
+- **Domain activity CSV** on the Data Export page: one row per device and
+  domain for the last hour, day, week or month, with sources, hits and first
+  and last seen.
 - **Performance benchmark** (`python -m evaluation.benchmark`): packet
   processing, database writes and page queries with a million stored packets.
   Results in `docs/performance.md`.
@@ -44,6 +47,8 @@ All notable changes to NetWatch are listed here. The format follows
   second line.
 - The Settings screenshot in the README shows the network sweep thresholds
   and a trusted device.
+- CSV downloads send `Content-Type: text/csv; charset=utf-8` once instead of
+  repeating the charset.
 - The Devices table no longer breaks words in the middle: dates show the day
   above the time, and status, IP and MAC addresses stay on one line. The
   Devices screenshot shows the new Usual Traffic column.

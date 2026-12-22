@@ -42,6 +42,7 @@ from device_manager import get_devices_data
 from domain_manager import get_domains_data
 from export_manager import (
     create_alert_csv,
+    create_domain_csv,
     create_packet_csv,
     get_export_information,
 )
@@ -633,7 +634,7 @@ def export_packets_csv() -> Response:
 
     return send_file(
         export_result["buffer"],
-        mimetype="text/csv; charset=utf-8",
+        mimetype="text/csv",
         as_attachment=True,
         download_name=export_result["filename"],
     )
@@ -650,7 +651,24 @@ def export_alerts_csv() -> Response:
 
     return send_file(
         export_result["buffer"],
-        mimetype="text/csv; charset=utf-8",
+        mimetype="text/csv",
+        as_attachment=True,
+        download_name=export_result["filename"],
+    )
+
+
+@main.route("/export/domains.csv")
+def export_domains_csv() -> Response:
+    """
+    Cihazların alan adı etkinliğini CSV
+    dosyası olarak indirir.
+    """
+
+    export_result = create_domain_csv(minutes=request.args.get("minutes", default=1440))
+
+    return send_file(
+        export_result["buffer"],
+        mimetype="text/csv",
         as_attachment=True,
         download_name=export_result["filename"],
     )

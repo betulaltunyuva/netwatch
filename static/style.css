@@ -941,6 +941,12 @@ h1 {
     color: #fdba74;
 }
 
+.export-icon-domain {
+    border-color: rgba(244, 114, 182, 0.5);
+    background-color: rgba(244, 114, 182, 0.13);
+    color: #f9a8d4;
+}
+
 .export-icon-pcap {
     width: 76px;
     border-color: rgba(167, 139, 250, 0.5);

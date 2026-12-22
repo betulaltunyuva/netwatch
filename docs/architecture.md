@@ -9,7 +9,7 @@ flowchart TD
     subgraph Capture[Capture process]
         NIC([Network interface]) --> Scapy[Scapy packet capture]
         Scapy --> Monitor[NetworkMonitor<br>live statistics]
-        Monitor --> Detector[ThreatDetector<br>rule-based alerts]
+        Monitor --> Detector[ThreatDetector<br>rules and learned device traffic]
         Monitor --> Names[Domains and<br>device names]
         Monitor --> Queue[Pending records]
         Detector --> Queue
@@ -32,7 +32,7 @@ flowchart TD
 2. `NetworkMonitor` extracts packet metadata from IPv4, IPv6, and ARP packets.
 3. Live TCP, UDP, ICMP, and total packet statistics are calculated.
 4. `DomainExtractor` reads domain names and `device_identity` reads device name announcements from the packets.
-5. `ThreatDetector` checks traffic against rule-based detection thresholds.
+5. `ThreatDetector` checks traffic against the detection rules and each device's learned usual traffic.
 6. A background loop writes packets, alerts, devices, domains, and device names to SQLite in batches once per second, so slow disk access never blocks packet capture. If the database cannot be written for a long time, the oldest pending records are dropped to limit memory use and the dashboard reports how many were lost.
 7. Flask provides web pages and JSON API endpoints. `create_app()` builds the application from a single configuration object, so nothing is opened or started just by importing a module.
 8. Flask-SocketIO sends live updates to the dashboard.

@@ -56,6 +56,12 @@ Security alert CSV files contain alert time, alert type, severity, source IP add
 
 A maximum of 10,000 alert records can be exported at once.
 
+## Domain Activity CSV
+
+Domain CSV files contain one row per device and domain for the last hour, 24 hours, 7 days or 30 days: device name and IP address, domain, where it was seen (DNS, TLS, HTTP), the number of hits, and when it was first and last seen.
+
+A maximum of 50,000 rows can be exported at once. The file shows which websites people visited; share it only with their knowledge.
+
 ## PCAP
 
 NetWatch can export up to 5,000 recent raw packets captured during the current application session.

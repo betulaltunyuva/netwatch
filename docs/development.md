@@ -19,7 +19,7 @@ python -m unittest discover -s tests -v
 Expected result:
 
 ```text
-Ran 171 tests
+Ran 174 tests
 
 OK
 ```
@@ -83,7 +83,7 @@ Coverage includes the code that runs in the capture child process (`concurrency 
 | Detection accuracy | Every evaluation scenario has its expected result, attacks raise only the expected alert, saved PCAPs replay with the same alerts |
 | Packet search | Port, protocol, IP and time filters, whole-minute time ranges, invalid values ignored, values passed as SQL parameters |
 | Packet capture | Sample mode, batch database writes, capture failure detection, malformed packets, IPv6 and ICMPv6 processing, ICMP replies and errors, detection by capture time, ARP alerts, collecting domains and device names |
-| Domain visibility | Domain validation, TLS SNI parsing, split ClientHello reassembly, HTTP Host header, DNS queries, aggregation, filters, cleanup |
+| Domain visibility | Domain validation, TLS SNI parsing, split ClientHello reassembly, HTTP Host header, DNS queries, aggregation, filters, cleanup, domain CSV export (one row per device and domain, time range, formula-safe device names) |
 | Alerts | Time, severity, type, status, and text filters, marking alerts as seen, migration of older databases |
 | Capture process | Capture runs in a separate process, settings reach it, its log lines reach the main log, a crashed process is restarted with its settings, stopping ends it; the health check for live, sample, stopped capture and an unreadable database |
 | Isolation | No files opened on import, no default database, separate detector per app, configuration from environment variables |
