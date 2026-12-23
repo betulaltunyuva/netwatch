@@ -525,7 +525,7 @@ More: [Development](docs/development.md) — coverage, type hints, what the test
 
 ## 📝 Versions
 
-NetWatch follows [Semantic Versioning](https://semver.org/). Each release is tagged in Git (for example `v1.4.0`), and the changes are listed in the [changelog](CHANGELOG.md). The running version is printed when NetWatch starts.
+NetWatch follows [Semantic Versioning](https://semver.org/). Each release is tagged in Git (for example `v1.5.0`), and the changes are listed in the [changelog](CHANGELOG.md). The running version is printed when NetWatch starts.
 
 ---
 

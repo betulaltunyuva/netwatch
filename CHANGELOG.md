@@ -6,6 +6,8 @@ All notable changes to NetWatch are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-23
+
 ### Added
 
 - **Unusual traffic detection** (`TRAFFIC_ANOMALY`), the first rule that
@@ -52,17 +54,19 @@ All notable changes to NetWatch are listed here. The format follows
 - `Referrer-Policy` is `same-origin` instead of `no-referrer`. With
   `no-referrer` browsers send `Origin: null` for the app's own HTML forms, and
   the sign-in form was rejected. Other sites still receive no referrer.
-
 - The menu stays on one line down to about 1,000 px wide and becomes an even
   4 + 4 grid on tablets, instead of leaving one or two buttons alone on a
   second line.
 - The Settings screenshot in the README shows the network sweep thresholds
   and a trusted device.
+- The Devices table keeps words whole: dates show the day above the time,
+  and status, IP and MAC addresses stay on one line. The Devices screenshot
+  shows the new Usual Traffic column.
+
+### Fixed
+
 - CSV downloads send `Content-Type: text/csv; charset=utf-8` once instead of
   repeating the charset.
-- The Devices table no longer breaks words in the middle: dates show the day
-  above the time, and status, IP and MAC addresses stay on one line. The
-  Devices screenshot shows the new Usual Traffic column.
 
 ## [1.4.0] - 2026-12-20
 
@@ -206,7 +210,8 @@ Development before versioning, by date:
 - **2026-03-27** — First version: live packet capture with Scapy and a
   real-time dashboard.
 
-[Unreleased]: https://github.com/betulaltunyuva/Netwatch/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/betulaltunyuva/Netwatch/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/betulaltunyuva/Netwatch/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/betulaltunyuva/Netwatch/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/betulaltunyuva/Netwatch/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/betulaltunyuva/Netwatch/compare/v1.1.0...v1.2.0
