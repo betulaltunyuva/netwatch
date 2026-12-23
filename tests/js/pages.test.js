@@ -137,6 +137,40 @@ test("devices: IPv6 addresses of a device are listed under its IPv4 address", ()
 });
 
 
+test("dashboard: important alerts become desktop notifications once allowed", () => {
+    const page = loadScripts("dashboard.js");
+    const alert = {
+        id: 7,
+        severity: "CRITICAL",
+        alert_type: "SYN_FLOOD",
+        message: "Possible SYN flood against 192.168.1.10:80."
+    };
+
+    // Bildirim desteği olmayan tarayıcıda hiçbir şey gösterilmez.
+    assert.equal(page.showAlertNotifications([alert]), 0);
+    assert.equal(page.describeNotificationState("default").button, true);
+    assert.equal(page.describeNotificationState("denied").button, false);
+
+    const shown = [];
+    page.Notification = class {
+        constructor(title, options) { shown.push({ title, options }); }
+    };
+
+    page.Notification.permission = "default";
+    assert.equal(page.showAlertNotifications([alert]), 0);
+
+    page.Notification.permission = "granted";
+    page.updateNotificationControl();
+    assert.equal(page.document.getElementById("notification-button").hidden, true);
+
+    // En fazla üç bildirim; aynı uyarı aynı etiketle.
+    assert.equal(page.showAlertNotifications([alert, alert, alert, alert, alert]), 3);
+    assert.equal(shown[0].title, "NetWatch CRITICAL: SYN_FLOOD");
+    assert.equal(shown[0].options.body, alert.message);
+    assert.equal(shown[0].options.tag, "netwatch-alert-7");
+});
+
+
 test("history: chart labels show the date only for long ranges", () => {
     const page = loadScripts("history.js");
 

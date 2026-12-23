@@ -37,8 +37,8 @@
 <td align="center" width="20%"><h2>12 / 14</h2>attacks detected<br><sub>in labeled scenarios</sub></td>
 <td align="center" width="20%"><h2>8</h2>detection rules<br><sub>7 rules + 1 that learns each device</sub></td>
 <td align="center" width="20%"><h2>3</h2>domain sources<br><sub>DNS · TLS SNI · HTTP</sub></td>
-<td align="center" width="20%"><h2>194</h2>automated tests<br><sub>Python and JavaScript, ~90% coverage</sub></td>
-<td align="center" width="20%"><h2>0</h2>cloud services<br><sub>all data stays local</sub></td>
+<td align="center" width="20%"><h2>210</h2>automated tests<br><sub>Python and JavaScript, ~90% coverage</sub></td>
+<td align="center" width="20%"><h2>0</h2>cloud services<br><sub>data stays local; email alerts are optional</sub></td>
 </tr>
 </table>
 
@@ -113,6 +113,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 - **CSV and PCAP export** of packets, alerts and domain activity, ready for spreadsheets and Wireshark
 - **Automatic cleanup** of old records, then the database file is compacted
 - **Health check** at `/api/health` for scripts and monitoring tools
+- **Desktop and email notifications** for critical alerts, at most one email per minute
 - **Optional password** for computers shared with other people
 
 </td>
@@ -121,7 +122,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 ### 🧪 Built to last
 - **Separate capture process** that is restarted if it crashes
 - **Versioned database migrations** with a backup before every upgrade
-- **194 tests** (Python and JavaScript), about 90% coverage, and type checking with mypy
+- **210 tests** (Python and JavaScript), about 90% coverage, and type checking with mypy
 - **Measured performance:** 3,000 to 7,000 packets/s processing on a laptop, every page under 0.6 s with a million stored packets
 - **CI on every push:** formatting, lint, types, tests, coverage and a weekly dependency vulnerability scan
 - **Local-only by design:** Host checks, CSRF protection and a strict Content-Security-Policy
@@ -329,6 +330,7 @@ Netwatch/
 ├── detector.py             # Rule-based threat detection (ThreatDetector)
 ├── baseline.py             # Learns each device's usual traffic (unusual traffic alerts)
 ├── auth.py                 # Optional password, sign-in limits
+├── notifier.py             # Desktop and email notifications for new alerts
 ├── domain_extractor.py     # Domains from DNS, TLS SNI, and HTTP
 ├── device_identity.py      # Device names, manufacturers, private MACs
 ├── database.py             # SQLite connection, history, cleanup
@@ -435,6 +437,7 @@ The most common settings, as environment variables:
 | `NETWATCH_PORT` | `5000` | Port of the local web dashboard |
 | `NETWATCH_RETENTION_DAYS` | `30` | Records older than this are deleted automatically (`0` disables it) |
 | `NETWATCH_PASSWORD` | not set | If set, every page asks for this password first |
+| `NETWATCH_SMTP_HOST`, `NETWATCH_EMAIL_TO` | not set | Email for critical alerts (see [Notifications](docs/configuration.md#notifications)) |
 
 ```powershell
 $env:NETWATCH_INTERFACE = "Wi-Fi"
@@ -451,8 +454,8 @@ More: [all variables and the health check](docs/configuration.md)
 
 ```bash
 pip install -r requirements-dev.txt
-python -m unittest discover -s tests -v    # 178 Python tests
-node --test tests/js/*.test.js             # 16 JavaScript tests (Node.js, no npm packages)
+python -m unittest discover -s tests -v    # 193 Python tests
+node --test tests/js/*.test.js             # 17 JavaScript tests (Node.js, no npm packages)
 ruff format --check . && ruff check .      # formatting and lint
 mypy                                       # type check
 python -m evaluation.benchmark             # performance with a million stored packets
@@ -472,7 +475,7 @@ More: [Development](docs/development.md) — coverage, type hints, what the test
 | 🔑 **Optional password** | With `NETWATCH_PASSWORD`, pages, the API and live updates need a sign-in. Five wrong passwords lock the sign-in for a minute; the session cookie is `HttpOnly` and `SameSite=Strict`. |
 | 🛡️ **Browser protections** | Data-changing endpoints accept only JSON from the local dashboard (CSRF protection). A strict Content-Security-Policy without inline scripts limits XSS, together with `X-Frame-Options`, `X-Content-Type-Options` and `Referrer-Policy`. |
 | 📄 **Safe exports** | CSV values that start with `=`, `+`, `-` or `@` are prefixed with `'`, so spreadsheet programs do not run them as formulas. |
-| 🔒 **Your data stays yours** | Packet metadata, device names and domain history are stored only in the local SQLite file and deleted automatically after the retention period. Raw packets for PCAP export are kept only in memory. |
+| 🔒 **Your data stays yours** | Packet metadata, device names and domain history are stored only in the local SQLite file and deleted automatically after the retention period. Raw packets for PCAP export are kept only in memory. Nothing leaves the computer unless you turn on email alerts, which send only the alert text over an encrypted connection. |
 | 📦 **Dependencies** | Pinned versions, checked with `pip-audit` on every push and every week. Dependabot proposes updates. |
 
 > [!IMPORTANT]
@@ -494,6 +497,7 @@ More: [Development](docs/development.md) — coverage, type hints, what the test
 - Domains are not visible for DNS over HTTPS, Encrypted Client Hello (ECH), and QUIC (HTTP/3) traffic.
 - Devices with a private (randomized) MAC address cannot be matched to a manufacturer.
 - Raw packets used for PCAP export are cleared when the application restarts.
+- Desktop notifications appear only while the Live Dashboard is open in a browser tab; email alerts work without it.
 - The application is intended for local and educational use.
 
 ---
@@ -513,8 +517,8 @@ More: [Development](docs/development.md) — coverage, type hints, what the test
 - [x] JavaScript tests and a performance benchmark
 - [x] Domain CSV export
 - [x] IPv6 device discovery
+- [x] Desktop and email notifications for critical alerts
 - [ ] Evaluation with real recorded attack captures
-- [ ] Desktop or email notifications for critical alerts
 - [ ] Docker image
 
 ---

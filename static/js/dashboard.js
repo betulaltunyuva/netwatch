@@ -421,6 +421,103 @@ document.getElementById(
 
 
 /*
+ * Masaüstü bildirimleri. Önemli yeni uyarılar (varsayılan:
+ * CRITICAL) sunucudan "alert_notification" olayıyla gelir;
+ * tarayıcı izin verdiyse işletim sisteminin bildirimi olarak
+ * gösterilir. Panel sekmesi arka planda da olabilir.
+ */
+function describeNotificationState(permission) {
+
+    if (permission === "unsupported") {
+        return { button: false, text: "This browser cannot show desktop notifications." };
+    }
+
+    if (permission === "granted") {
+        return { button: false, text: "Desktop notifications are on." };
+    }
+
+    if (permission === "denied") {
+        return {
+            button: false,
+            text: "Desktop notifications are blocked in the browser settings."
+        };
+    }
+
+    return { button: true, text: "" };
+}
+
+
+function getNotificationPermission() {
+    return typeof Notification === "undefined"
+        ? "unsupported"
+        : Notification.permission;
+}
+
+
+function updateNotificationControl() {
+
+    const button = document.getElementById("notification-button");
+    const status = document.getElementById("notification-status");
+
+    const state = describeNotificationState(getNotificationPermission());
+
+    button.hidden = !state.button;
+    status.textContent = state.text;
+}
+
+
+function buildNotification(alert) {
+
+    return {
+        title: "NetWatch " + alert.severity + ": " + alert.alert_type,
+        options: {
+            body: alert.message,
+            // Aynı uyarı iki kez gösterilmez.
+            tag: "netwatch-alert-" + alert.id
+        }
+    };
+}
+
+
+function showAlertNotifications(alerts) {
+
+    if (getNotificationPermission() !== "granted") {
+        return 0;
+    }
+
+    // Saldırı sırasında ekran bildirimlerle dolmasın.
+    const shown = (alerts || []).slice(0, 3);
+
+    shown.forEach((alert) => {
+        const notification = buildNotification(alert);
+        new Notification(notification.title, notification.options);
+    });
+
+    return shown.length;
+}
+
+
+document.getElementById("notification-button").addEventListener("click", async () => {
+
+    if (getNotificationPermission() === "unsupported") {
+        return;
+    }
+
+    await Notification.requestPermission();
+
+    updateNotificationControl();
+});
+
+
+updateNotificationControl();
+
+
+socket.on("alert_notification", (data) => {
+    showAlertNotifications(data.alerts);
+});
+
+
+/*
  * Sunucudan her yeni veri geldiğinde
  * dashboard'un tamamını günceller.
  */

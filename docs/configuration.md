@@ -50,6 +50,41 @@ Available interface names can be listed with:
 python -c "from scapy.all import get_if_list; print(get_if_list())"
 ```
 
+## Notifications
+
+New alerts of the chosen severity (default: **Critical**, `NETWATCH_NOTIFY_SEVERITY` = `LOW`, `MEDIUM`, `HIGH` or `CRITICAL`) can be reported in two ways. Alerts that existed before NetWatch started are not reported.
+
+### Desktop notifications
+
+Click **Turn On Desktop Notifications** in the Alerts box of the Live Dashboard and allow notifications in the browser. New alerts then appear as notifications of the operating system (Windows, macOS, Linux) while the dashboard tab is open, even in the background. At most three are shown at once.
+
+### Email
+
+Email is off unless a server and a recipient are set:
+
+| Variable | Default | Description |
+|---|---|---|
+| `NETWATCH_SMTP_HOST` | not set | SMTP server, e.g. `smtp.gmail.com` |
+| `NETWATCH_EMAIL_TO` | not set | Recipient address; several can be separated with commas |
+| `NETWATCH_SMTP_USER` | not set | User name for the server, usually the email address |
+| `NETWATCH_SMTP_PASSWORD` | not set | Password; for Gmail or Outlook use an *app password*, not the account password |
+| `NETWATCH_SMTP_SECURITY` | `starttls` | `starttls` (port 587), `ssl` (port 465) or `none` (port 25, only without a password) |
+| `NETWATCH_SMTP_PORT` | by security | Server port |
+| `NETWATCH_EMAIL_FROM` | user name | Sender address |
+
+```powershell
+$env:NETWATCH_SMTP_HOST = "smtp.gmail.com"
+$env:NETWATCH_SMTP_USER = "you@gmail.com"
+$env:NETWATCH_SMTP_PASSWORD = "your-app-password"
+$env:NETWATCH_EMAIL_TO = "you@gmail.com"
+python app.py
+```
+
+- **At most one email per minute.** Alerts that arrive in between are sent together in the next email (up to 50 are listed), so an attack does not fill the mailbox.
+- The connection is encrypted and the server certificate is checked. A password is never sent over an unencrypted connection: with `none` and a password, email stays off and the log says why.
+- Emails are sent in the background; a slow or unreachable server does not delay the dashboard. Failures are written to the log without the password or the server's full reply.
+- **Privacy:** email is the only feature that sends data off the computer. The email contains the alert type, time, message and IP addresses, and is handled by your email provider.
+
 ## Health Check
 
 `http://127.0.0.1:5000/api/health` reports whether NetWatch is working. It returns HTTP `200` when everything is fine (`"status": "ok"`) or usable with warnings (`"degraded"`, for example sample data instead of live capture), and HTTP `503` with `"status": "error"` when packet capture is not running or the database cannot be read.

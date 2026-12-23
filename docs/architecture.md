@@ -87,6 +87,7 @@ Netwatch/
 │
 ├── alert_manager.py           # Alert filters and seen status
 ├── app.py                     # create_app(), routes, health check, security, sign-in, live update loop
+├── notifier.py                # New important alerts to the dashboard and by email
 ├── auth.py                    # Optional password: comparison, sign-in limits, safe redirects
 ├── baseline.py                # Learns each device's usual traffic (unusual traffic alerts)
 ├── capture_process.py         # Runs packet capture in its own process

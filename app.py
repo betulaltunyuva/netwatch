@@ -48,6 +48,7 @@ from export_manager import (
 )
 from logger import configure_logging, get_logger
 from migrations import DatabaseVersionError, MigrationError
+from notifier import AlertNotifier
 from packet_search import search_packets
 from settings_manager import (
     apply_saved_detector_settings,
@@ -77,6 +78,7 @@ class NetWatchServices:
     socketio: SocketIO
     started_at: float = field(default_factory=monotonic)
     login_limiter: LoginLimiter = field(default_factory=LoginLimiter)
+    notifier: AlertNotifier | None = None
 
 
 # Sayfalar ve API adresleri. create_app() bu
@@ -160,6 +162,10 @@ def create_app(
         monitor=monitor,
         detector=monitor.detector,
         socketio=socketio,
+        notifier=AlertNotifier(
+            minimum_severity=config.notify_severity,
+            email=config.email,
+        ),
     )
 
     # Parola verildiyse giriş yapmamış tarayıcılar canlı
@@ -783,12 +789,30 @@ def send_network_updates(app: Flask) -> None:
 
             services.socketio.emit("network_update", services.monitor.get_summary())
 
+            send_alert_notifications(services)
+
         except Exception:
             # Tek bir hata canlı güncellemeleri
             # tamamen durdurmamalıdır.
             logger.exception("Live update loop failed")
 
         services.socketio.sleep(1)
+
+
+def send_alert_notifications(services: NetWatchServices) -> None:
+    """
+    Yeni önemli uyarıları canlı panele gönderir (masaüstü
+    bildirimi için); e-posta ayarlıysa notifier e-postayı da
+    arka planda gönderir.
+    """
+
+    if services.notifier is None:
+        return
+
+    alerts = services.notifier.check()
+
+    if alerts:
+        services.socketio.emit("alert_notification", {"alerts": alerts})
 
 
 def run_automatic_cleanup() -> dict[str, Any] | None:

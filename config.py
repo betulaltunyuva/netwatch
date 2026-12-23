@@ -5,6 +5,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from notifier import DEFAULT_SEVERITY, EmailSettings, normalize_severity
+
 # NetWatch sürümü. pyproject.toml ve CHANGELOG.md ile aynı
 # olmalıdır; tests/test_release.py bunu kontrol eder.
 __version__ = "1.4.0"
@@ -56,6 +58,10 @@ class NetWatchConfig:
     # yapıldıktan sonra açılır (aynı bilgisayarı kullanan
     # başka kişilere karşı). None ise giriş istenmez.
     password: str | None = field(default=None, repr=False)
+    # Bu düzey ve üstündeki yeni uyarılar bildirilir.
+    notify_severity: str = DEFAULT_SEVERITY
+    # None ise e-posta gönderilmez (varsayılan).
+    email: EmailSettings | None = None
 
     @property
     def database_path(self) -> Path:
@@ -97,4 +103,45 @@ class NetWatchConfig:
         if secret_key:
             values["secret_key"] = secret_key
 
+        values["notify_severity"] = normalize_severity(
+            environ.get("NETWATCH_NOTIFY_SEVERITY")
+        )
+        values["email"] = read_email_settings(environ)
+
         return cls(**values)
+
+
+def read_email_settings(environ: Mapping[str, str]) -> EmailSettings | None:
+    """
+    NETWATCH_SMTP_* ve NETWATCH_EMAIL_TO değişkenlerinden e-posta
+    ayarlarını okur. Sunucu veya alıcı yoksa e-posta kapalıdır.
+    """
+
+    host = environ.get("NETWATCH_SMTP_HOST", "").strip()
+    recipients = tuple(
+        address.strip()
+        for address in environ.get("NETWATCH_EMAIL_TO", "").split(",")
+        if address.strip()
+    )
+
+    if not host or not recipients:
+        return None
+
+    security = environ.get("NETWATCH_SMTP_SECURITY", "starttls").strip().lower()
+    default_port = {"ssl": 465, "none": 25}.get(security, 587)
+
+    try:
+        port = int(environ.get("NETWATCH_SMTP_PORT", default_port))
+
+    except ValueError:
+        port = default_port
+
+    return EmailSettings(
+        host=host,
+        recipients=recipients,
+        port=port if 1 <= port <= 65535 else default_port,
+        security=security,
+        username=environ.get("NETWATCH_SMTP_USER", "").strip() or None,
+        password=environ.get("NETWATCH_SMTP_PASSWORD") or None,
+        sender=environ.get("NETWATCH_EMAIL_FROM", "").strip() or None,
+    )

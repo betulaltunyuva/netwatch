@@ -24,6 +24,12 @@ All notable changes to NetWatch are listed here. The format follows
   wrong passwords lock sign-in for a minute.
 - **JavaScript tests** for the page scripts with Node's built-in test runner
   and a small fake DOM (no npm packages), run in CI.
+- **Notifications for critical alerts** (or any chosen severity with
+  `NETWATCH_NOTIFY_SEVERITY`): desktop notifications from the Live Dashboard
+  after the browser allows them, and optional email over SMTP
+  (`NETWATCH_SMTP_HOST`, `NETWATCH_EMAIL_TO`, ...). At most one email per
+  minute; alerts in between are sent together. A password is never sent
+  without encryption. Email is off by default.
 - **IPv6 device discovery**: devices with local IPv6 addresses (`fe80::`,
   `fd00::`) appear on the Devices page. When the MAC address matches an IPv4
   device, the IPv6 addresses are listed under it and its domains and

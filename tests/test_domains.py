@@ -3,6 +3,7 @@ import importlib.util
 import unittest
 from datetime import datetime, timedelta
 from io import StringIO
+from unittest import mock
 
 import database
 from device_manager import save_device_hostnames
@@ -329,7 +330,12 @@ class DomainCsvTests(unittest.TestCase):
         text = export["buffer"].getvalue().decode("utf-8-sig")
         return list(csv.reader(StringIO(text)))
 
-    def test_one_row_per_device_and_domain_within_the_range(self):
+    # Sonuç, testi çalıştıran bilgisayarın kendi IP adresine bağlı olmasın.
+    @mock.patch(
+        "domain_manager.get_this_computer",
+        return_value={"addresses": frozenset(), "hostname": None},
+    )
+    def test_one_row_per_device_and_domain_within_the_range(self, _this_computer):
         now = datetime.now()
         recent = now.strftime("%Y-%m-%d %H:%M:%S")
         earlier = (now - timedelta(hours=2)).strftime("%Y-%m-%d %H:%M:%S")
