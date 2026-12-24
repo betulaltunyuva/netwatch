@@ -107,6 +107,8 @@ Netwatch/
 ├── pyproject.toml             # Version, dependencies, Ruff, mypy and coverage settings
 ├── requirements.txt           # Exact versions to install
 ├── requirements-dev.txt       # Development tools (Ruff, mypy, coverage, pip-audit)
+├── start.ps1                  # One-command setup and start on Windows
+├── start.cmd                  # Runs start.ps1; can be double-clicked
 ├── CHANGELOG.md
 ├── README.md
 │

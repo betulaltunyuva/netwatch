@@ -8,6 +8,15 @@ All notable changes to NetWatch are listed here. The format follows
 
 ### Added
 
+- **One-command start on Windows**: `.\start.cmd` (or double-click it) runs
+  `start.ps1`, which creates the virtual environment on the first run,
+  installs the packages again only when `requirements.txt` changes, says if
+  Npcap is missing or administrator rights may be needed, stops with a clear
+  message if the port is taken, starts NetWatch and opens the dashboard.
+  Options: `-Elevate` (administrator window), `-Port`, `-NoBrowser` and
+  `-Check` (set up only). A new Windows CI job runs the script on a clean
+  machine.
+
 - **Trusted devices per rule**: on the Settings page, a trusted device can
   be followed by the rules it may break, for example `192.168.1.2 dns` for a
   Pi-hole. It is then exempt from the high DNS traffic rule only, and a scan

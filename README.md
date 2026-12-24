@@ -37,7 +37,7 @@
 <td align="center" width="20%"><h2>12 / 14</h2>attacks detected<br><sub>in labeled scenarios</sub></td>
 <td align="center" width="20%"><h2>8</h2>detection rules<br><sub>7 rules + 1 that learns each device</sub></td>
 <td align="center" width="20%"><h2>3</h2>domain sources<br><sub>DNS · TLS SNI · HTTP</sub></td>
-<td align="center" width="20%"><h2>226</h2>automated tests<br><sub>Python and JavaScript, ~90% coverage</sub></td>
+<td align="center" width="20%"><h2>229</h2>automated tests<br><sub>Python and JavaScript, ~90% coverage</sub></td>
 <td align="center" width="20%"><h2>0</h2>cloud services<br><sub>data stays local; email alerts are optional</sub></td>
 </tr>
 </table>
@@ -63,11 +63,21 @@ If live capture cannot start (for example, without administrator rights), NetWat
 
 ## ⚡ Quick Start
 
-```bash
+On Windows, one command sets everything up and opens the dashboard:
+
+```powershell
 git clone https://github.com/betulaltunyuva/Netwatch.git
 cd Netwatch
+.\start.cmd
+```
+
+`start.cmd` (which can also be double-clicked) runs [`start.ps1`](start.ps1): it creates the virtual environment on the first run, installs the packages only when `requirements.txt` changes, checks Npcap, starts NetWatch and opens the browser. `.\start.cmd -Elevate` starts it with administrator rights, `-Port 5050` picks another port, `-NoBrowser` keeps the browser closed.
+
+On Linux or macOS, or to do it by hand:
+
+```bash
 python -m venv venv
-venv\Scripts\activate          # Linux or macOS: source venv/bin/activate
+source venv/bin/activate          # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 python app.py
 ```
@@ -122,7 +132,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 ### 🧪 Built to last
 - **Separate capture process** that is restarted if it crashes
 - **Versioned database migrations** with a backup before every upgrade
-- **226 tests** (Python and JavaScript), about 90% coverage, and type checking with mypy
+- **229 tests** (Python and JavaScript), about 90% coverage, and type checking with mypy
 - **Measured performance:** 3,000 to 7,000 packets/s processing on a laptop, every page under 0.6 s with a million stored packets
 - **CI on every push:** formatting, lint, types, tests, coverage and a weekly dependency vulnerability scan
 - **Local-only by design:** Host checks, CSRF protection and a strict Content-Security-Policy
@@ -342,6 +352,7 @@ Netwatch/
 ├── templates/  static/     # Pages, styles, scripts, bundled Chart.js and Socket.IO
 ├── tests/                  # Python tests, old database schemas, js/ page script tests
 ├── docs/                   # Detailed documentation
+├── start.ps1  start.cmd    # One-command setup and start on Windows
 └── pyproject.toml          # Version, dependencies, Ruff, mypy, coverage
 ```
 
@@ -350,6 +361,9 @@ The full file tree is in [docs/architecture.md](docs/architecture.md#project-str
 ---
 
 ## 🚀 Installation
+
+> [!TIP]
+> On Windows, `.\start.cmd` does steps 2 to 6 for you (see [Quick Start](#-quick-start)). The steps below are the manual way and also work on Linux and macOS.
 
 ### 1. Clone the Repository
 
@@ -419,9 +433,11 @@ Press `Ctrl + C` in the terminal to stop the application.
 
 Live network capture may require:
 
-- Running VS Code or the terminal as Administrator
+- Running VS Code or the terminal as Administrator, or starting with `.\start.cmd -Elevate`
 - Installing a compatible packet capture driver such as [Npcap](https://npcap.com/)
 - Allowing Python through the Windows firewall when requested
+
+`start.cmd` says before starting if Npcap is missing or the window has no administrator rights.
 
 If packet capture cannot start (for example, Npcap is missing or permissions are insufficient), NetWatch detects the failure within one second and switches to sample data mode. If capture stops later while the application is running, the dashboard shows the error and the data mode changes to **Unavailable**.
 
@@ -454,7 +470,7 @@ More: [all variables and the health check](docs/configuration.md)
 
 ```bash
 pip install -r requirements-dev.txt
-python -m unittest discover -s tests -v    # 208 Python tests
+python -m unittest discover -s tests -v    # 211 Python tests
 node --test tests/js/*.test.js             # 18 JavaScript tests (Node.js, no npm packages)
 ruff format --check . && ruff check .      # formatting and lint
 mypy                                       # type check

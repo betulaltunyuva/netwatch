@@ -80,3 +80,57 @@ jobs:
             ls -la data logs 2>/dev/null
             exit 1
           fi
+
+  # start.ps1 temiz bir Windows makinesinde denenir: sanal ortamı
+  # kurar, ikinci çalıştırmada paketleri yeniden kurmaz ve uygulamayı
+  # başlatır. Npcap kurulu olmadığı için örnek veri kipinde açılır.
+  start-script:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Set up with the start script
+        shell: powershell
+        run: .\start.ps1 -Check
+
+      - name: Reuse the environment on the second run
+        shell: powershell
+        run: |
+          $output = .\start.ps1 -Check *>&1 | Out-String
+          Write-Output $output
+          if ($output -notmatch "Packages are up to date") { exit 1 }
+
+      - name: Start NetWatch with the start script
+        shell: powershell
+        env:
+          NETWATCH_DATA_DIR: ${{ runner.temp }}\netwatch-data
+          NETWATCH_LOG_DIR: ${{ runner.temp }}\netwatch-logs
+        run: |
+          $process = Start-Process powershell.exe -PassThru -NoNewWindow -ArgumentList @(
+              "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ".\start.ps1", "-Port", "5080", "-NoBrowser")
+
+          $ready = $false
+
+          for ($attempt = 0; $attempt -lt 60 -and -not $ready; $attempt++) {
+              Start-Sleep -Seconds 1
+
+              try {
+                  $response = Invoke-WebRequest "http://127.0.0.1:5080/api/health" -UseBasicParsing
+                  $ready = $response.StatusCode -eq 200
+              }
+              catch {
+                  # 503 de uygulamanın cevap verdiğini gösterir.
+                  $ready = $null -ne $_.Exception.Response
+              }
+          }
+
+          taskkill /PID $process.Id /T /F | Out-Null
+
+          if (-not $ready) { Write-Output "NetWatch did not answer on port 5080."; exit 1 }
+
+          if ((Test-Path data) -or (Test-Path logs)) { Write-Output "The start script wrote to the project folder."; exit 1 }

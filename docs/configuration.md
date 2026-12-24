@@ -114,8 +114,10 @@ The `capture` section also reports skipped packets, pending and dropped database
 
 Live network capture may require:
 
-- Running VS Code or the terminal as Administrator
+- Running VS Code or the terminal as Administrator, or starting with `.\start.cmd -Elevate`
 - Installing a compatible packet capture driver such as [Npcap](https://npcap.com/)
 - Allowing Python through the Windows firewall when requested
+
+`start.cmd` and `start.ps1` say before starting if Npcap is missing or the window has no administrator rights. With `-Elevate`, Windows asks for permission and NetWatch starts in a new window. NETWATCH_* variables set only in the current window do not reach that window, so set them for your user account instead (System Properties → Environment Variables); the script lists any it would leave behind, by name only.
 
 If packet capture cannot start (for example, Npcap is missing or permissions are insufficient), NetWatch detects the failure within one second and switches to sample data mode. If capture stops later while the application is running, the dashboard shows the error and the data mode changes to **Unavailable**.

@@ -19,7 +19,7 @@ python -m unittest discover -s tests -v
 Expected result:
 
 ```text
-Ran 208 tests
+Ran 211 tests
 
 OK
 ```
@@ -88,6 +88,7 @@ Coverage includes the code that runs in the capture child process (`concurrency 
 | Alerts | Time, severity, type, status, and text filters, marking alerts as seen, migration of older databases |
 | Capture process | Capture runs in a separate process, settings reach it, its log lines reach the main log, a crashed process is restarted with its settings, stopping ends it; the health check for live, sample, stopped capture and an unreadable database |
 | Isolation | No files opened on import, no default database, separate detector per app, configuration from environment variables |
+| Start script | `start.ps1` is saved so Windows PowerShell 5.1 reads it correctly, has no syntax errors, and `start.cmd` is plain ASCII. A Windows CI job sets up a clean checkout with the script, checks that a second run reuses the environment, and starts NetWatch |
 | Release | The version is the same in the code, `pyproject.toml`, and the changelog; pinned requirements match the project dependencies; CI installs tools from the requirements files |
 | Settings | Saving, range validation, applying to the running detector, keeping values after restart, reset to environment or defaults, trusted device validation and storage |
 | Hardening | CSV formula injection, PCAP export without files in the project folder, batch device writes outside the capture thread, pending record limit |
