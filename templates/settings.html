@@ -139,6 +139,46 @@
 
         </form>
 
+        <!-- Bildirimler: ortam değişkenleriyle ayarlanır; burada
+             durumu görülür ve test e-postası gönderilir. -->
+        <div class="search-panel notification-panel">
+
+            <h2>Notifications</h2>
+
+            <ul
+                id="notification-settings"
+                class="notification-list"
+            >
+                <li>Loading notification settings...</li>
+            </ul>
+
+            <div class="form-actions">
+
+                <button
+                    type="button"
+                    id="test-email-button"
+                    class="secondary-button"
+                    disabled
+                >
+                    Send Test Email
+                </button>
+
+                <span
+                    id="test-email-message"
+                    class="settings-message"
+                    role="status"
+                ></span>
+
+            </div>
+
+            <p class="setting-meta">
+                Email is set up with NETWATCH_SMTP_* environment variables;
+                see docs/configuration.md. Desktop notifications are turned
+                on from the Live Dashboard.
+            </p>
+
+        </div>
+
         <!-- Bilgilendirme -->
         <div class="device-information-box">
 

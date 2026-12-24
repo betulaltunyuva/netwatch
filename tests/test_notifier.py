@@ -1,3 +1,5 @@
+import smtplib
+import ssl
 import unittest
 from unittest import mock
 
@@ -5,9 +7,11 @@ import database
 from config import NetWatchConfig, read_email_settings
 from notifier import (
     MAX_ALERTS_PER_EMAIL,
+    TEST_EMAIL_INTERVAL_SECONDS,
     AlertNotifier,
     EmailSettings,
     build_email,
+    describe_email_error,
     normalize_severity,
     send_email,
     severities_from,
@@ -304,6 +308,139 @@ class DashboardNotificationTests(unittest.TestCase):
         event, payload = emit.call_args.args
         self.assertEqual(event, "alert_notification")
         self.assertEqual(payload["alerts"][0]["alert_type"], "SYN_FLOOD")
+
+
+class TestEmailTests(unittest.TestCase):
+    def setUp(self):
+        use_temporary_database(self)
+        self.sent = []
+        self.clock = FakeClock()
+
+    def test_test_email_is_sent_at_most_every_few_seconds(self):
+        notifier = AlertNotifier(
+            email=SETTINGS,
+            sender=lambda settings, message: self.sent.append(message),
+            clock=self.clock,
+        )
+
+        self.assertEqual(
+            notifier.send_test_email(),
+            (200, {"sent": True, "recipients": ["me@example.com"]}),
+        )
+        self.assertEqual(self.sent[0]["Subject"], "NetWatch test email")
+        self.assertEqual(self.sent[0]["To"], "me@example.com")
+
+        status, result = notifier.send_test_email()
+        self.assertEqual((status, result["sent"]), (429, False))
+
+        self.clock.now += TEST_EMAIL_INTERVAL_SECONDS
+        self.assertEqual(notifier.send_test_email()[0], 200)
+        self.assertEqual(len(self.sent), 2)
+
+    def test_without_email_settings_the_reason_is_shown(self):
+        status, result = AlertNotifier().send_test_email()
+
+        self.assertEqual(status, 400)
+        self.assertIn("NETWATCH_SMTP_HOST", result["error"])
+
+        insecure = EmailSettings(
+            "smtp.example.com", ("me@example.com",), security="none", password="x"
+        )
+
+        with self.assertLogs("netwatch.notifier", level="WARNING"):
+            notifier = AlertNotifier(email=insecure)
+
+        self.assertIn("unencrypted", notifier.send_test_email()[1]["error"])
+        self.assertIn("unencrypted", notifier.describe()["email_problem"])
+
+    def test_failure_explains_the_problem_without_the_password(self):
+        def reject(settings, message):
+            raise smtplib.SMTPAuthenticationError(
+                535, b"5.7.8 bad credentials app-password"
+            )
+
+        notifier = AlertNotifier(email=SETTINGS, sender=reject, clock=self.clock)
+
+        with self.assertLogs("netwatch.notifier", level="WARNING") as logs:
+            status, result = notifier.send_test_email()
+
+        self.assertEqual((status, result["sent"]), (502, False))
+        self.assertIn("app password", result["error"])
+        self.assertNotIn("app-password", result["error"] + " ".join(logs.output))
+
+    def test_error_descriptions(self):
+        cases = {
+            smtplib.SMTPRecipientsRefused({}): "recipient",
+            smtplib.SMTPSenderRefused(550, b"no", "me"): "sender",
+            smtplib.SMTPNotSupportedError(): "security mode",
+            ssl.SSLError(): "secure connection",
+            smtplib.SMTPDataError(554, b"spam"): "SMTPDataError",
+            ConnectionRefusedError(): "Could not connect to smtp.example.com:587",
+            TimeoutError(): "Could not connect",
+        }
+
+        for error, expected in cases.items():
+            with self.subTest(error=type(error).__name__):
+                self.assertIn(expected, describe_email_error(SETTINGS, error))
+
+    def test_status_never_contains_the_password(self):
+        status = AlertNotifier(minimum_severity="HIGH", email=SETTINGS).describe()
+
+        self.assertEqual(status["minimum_severity"], "HIGH")
+        self.assertTrue(status["email_enabled"])
+        self.assertEqual(status["email"]["server"], "smtp.example.com:587")
+        self.assertTrue(status["email"]["signs_in"])
+        self.assertNotIn("app-password", repr(status))
+
+
+class NotificationApiTests(unittest.TestCase):
+    def make_client(self, **config_options):
+        from app import get_services
+        from tests.support import create_test_app
+
+        app = create_test_app(self, **config_options)
+        self.services = get_services(app)
+        return app.test_client()
+
+    def post_test_email(self, client, **headers):
+        return client.post("/api/notifications/test-email", json={}, headers=headers)
+
+    def test_status_and_test_email_without_settings(self):
+        client = self.make_client()
+
+        status = client.get("/api/notifications").get_json()
+
+        self.assertEqual(status["minimum_severity"], "CRITICAL")
+        self.assertFalse(status["email_enabled"])
+        self.assertEqual(self.post_test_email(client).status_code, 400)
+
+    def test_test_email_is_sent_with_the_saved_settings(self):
+        client = self.make_client(email=SETTINGS)
+        sent = []
+        self.services.notifier.sender = lambda settings, message: sent.append(message)
+
+        response = self.post_test_email(client)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["recipients"], ["me@example.com"])
+        self.assertEqual(len(sent), 1)
+        self.assertNotIn(
+            "app-password", client.get("/api/notifications").get_data(as_text=True)
+        )
+
+    def test_test_email_only_from_the_netwatch_page(self):
+        client = self.make_client(email=SETTINGS)
+        self.services.notifier.sender = lambda settings, message: self.fail(
+            "must not send"
+        )
+
+        # Başka bir siteden gönderilen istek ve JSON olmayan form reddedilir.
+        self.assertEqual(
+            self.post_test_email(client, Origin="https://evil.example").status_code, 403
+        )
+        self.assertEqual(
+            client.post("/api/notifications/test-email", data="x").status_code, 415
+        )
 
 
 if __name__ == "__main__":

@@ -171,6 +171,40 @@ test("dashboard: important alerts become desktop notifications once allowed", ()
 });
 
 
+test("settings: notification status is shown without secrets", () => {
+    const page = loadScripts("settings.js");
+
+    assert.deepEqual(
+        [...page.describeNotifications({ minimum_severity: "CRITICAL", email_enabled: false })],
+        ["Alerts reported: CRITICAL", "Email: off (no server or recipient set)."]
+    );
+
+    const lines = page.describeNotifications({
+        minimum_severity: "HIGH",
+        email_enabled: true,
+        email: {
+            server: "smtp.example.com:587",
+            security: "starttls",
+            recipients: ["me@example.com"],
+            signs_in: true
+        }
+    });
+
+    assert.equal(lines[0], "Alerts reported: HIGH and above");
+    assert.equal(lines[1], "Email: on, to me@example.com");
+    assert.equal(lines[2], "Server: smtp.example.com:587 (starttls, with sign-in)");
+
+    assert.equal(
+        page.describeNotifications({
+            minimum_severity: "CRITICAL",
+            email_enabled: false,
+            email_problem: "A password is never sent over an unencrypted connection."
+        })[1],
+        "Email: off. A password is never sent over an unencrypted connection."
+    );
+});
+
+
 test("history: chart labels show the date only for long ranges", () => {
     const page = loadScripts("history.js");
 

@@ -541,6 +541,34 @@ def save_settings_api() -> ResponseReturnValue:
     return jsonify({**result, "settings": get_settings_data(detector)})
 
 
+@main.route("/api/notifications")
+def notifications_api() -> Response:
+    """Bildirim ayarlarının durumu (parola gösterilmez)."""
+
+    notifier = get_services().notifier
+
+    if notifier is None:
+        return jsonify({"minimum_severity": None, "email_enabled": False})
+
+    return jsonify(notifier.describe())
+
+
+@main.post("/api/notifications/test-email")
+def test_email_api() -> ResponseReturnValue:
+    """Ayarlar sayfasından test e-postası gönderir."""
+
+    require_local_json_request()
+
+    notifier = get_services().notifier
+
+    if notifier is None:
+        return jsonify({"sent": False, "error": "Notifications are off."}), 400
+
+    status, result = notifier.send_test_email()
+
+    return jsonify(result), status
+
+
 @main.post("/api/settings/reset")
 def reset_settings_api() -> Response:
     """Kaydedilmiş ayarları siler ve varsayılanlara döner."""

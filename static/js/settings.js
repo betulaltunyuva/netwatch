@@ -300,3 +300,105 @@ document
     .addEventListener("click", resetSettings);
 
 loadSettings();
+
+
+/*
+ * Bildirim durumunu okunabilir satırlara çevirir.
+ */
+function describeNotifications(data) {
+
+    const lines = [
+        "Alerts reported: " + (data.minimum_severity || "none") +
+        (data.minimum_severity && data.minimum_severity !== "CRITICAL" ? " and above" : "")
+    ];
+
+    if (data.email_enabled && data.email) {
+        lines.push("Email: on, to " + data.email.recipients.join(", "));
+        lines.push(
+            "Server: " + data.email.server + " (" + data.email.security +
+            (data.email.signs_in ? ", with sign-in" : ", without sign-in") + ")"
+        );
+    } else if (data.email_problem) {
+        lines.push("Email: off. " + data.email_problem);
+    } else {
+        lines.push("Email: off (no server or recipient set).");
+    }
+
+    return lines;
+}
+
+
+function showTestEmailMessage(text, kind) {
+
+    const message = document.getElementById("test-email-message");
+
+    message.textContent = text;
+    message.className = "settings-message" + (kind ? " is-" + kind : "");
+}
+
+
+async function loadNotifications() {
+
+    const list = document.getElementById("notification-settings");
+    const button = document.getElementById("test-email-button");
+
+    try {
+        const data = await fetchJson("/api/notifications");
+
+        list.replaceChildren(...describeNotifications(data).map((text) => {
+            const item = document.createElement("li");
+            item.textContent = text;
+            return item;
+        }));
+
+        button.disabled = !data.email_enabled;
+
+    } catch (error) {
+        list.replaceChildren();
+        showTestEmailMessage("Notification settings could not be loaded.", "error");
+        console.error(error);
+    }
+}
+
+
+async function sendTestEmail() {
+
+    const button = document.getElementById("test-email-button");
+
+    button.disabled = true;
+    showTestEmailMessage("Sending test email...", "");
+
+    try {
+        const response = await fetch("/api/notifications/test-email", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: "{}"
+        });
+
+        const result = await response.json();
+
+        if (result.sent) {
+            showTestEmailMessage(
+                "Test email sent to " + result.recipients.join(", ") +
+                ". Check the inbox and the spam folder.",
+                "success"
+            );
+        } else {
+            showTestEmailMessage(result.error || "The test email failed.", "error");
+        }
+
+    } catch (error) {
+        showTestEmailMessage("The test email could not be sent.", "error");
+        console.error(error);
+
+    } finally {
+        button.disabled = false;
+    }
+}
+
+
+document
+    .getElementById("test-email-button")
+    .addEventListener("click", sendTestEmail);
+
+loadNotifications();

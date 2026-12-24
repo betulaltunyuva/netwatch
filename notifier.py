@@ -44,6 +44,9 @@ SMTP_SECURITY_MODES = ("starttls", "ssl", "none")
 
 SMTP_TIMEOUT_SECONDS = 15
 
+# Ayarlar sayfasındaki test e-postası en fazla bu sıklıkta gönderilir.
+TEST_EMAIL_INTERVAL_SECONDS = 10
+
 
 def normalize_severity(value: Any) -> str:
     """Geçersiz önem düzeyi yerine varsayılanı kullanır."""
@@ -129,6 +132,60 @@ def build_email(settings: EmailSettings, alerts: list[dict[str, Any]]) -> EmailM
     return message
 
 
+def build_test_email(settings: EmailSettings) -> EmailMessage:
+    """Ayarların çalıştığını gösteren kısa bir e-posta."""
+
+    message = EmailMessage()
+    message["Subject"] = "NetWatch test email"
+    message["From"] = settings.from_address
+    message["To"] = ", ".join(settings.recipients)
+    message.set_content(
+        "This is a test email from NetWatch.\n\n"
+        "Email alerts work: new alerts of the chosen severity will be sent "
+        "to this address, at most one email per minute."
+    )
+
+    return message
+
+
+def describe_email_error(settings: EmailSettings, error: Exception) -> str:
+    """
+    Gönderim hatasını kullanıcının anlayacağı bir cümleye çevirir.
+    Sunucunun yanıtı ve parola yazılmaz.
+    """
+
+    server = f"{settings.host}:{settings.port}"
+
+    if isinstance(error, smtplib.SMTPAuthenticationError):
+        return (
+            "The server rejected the user name or password. For Gmail and "
+            "Outlook, use an app password instead of the account password."
+        )
+
+    if isinstance(error, smtplib.SMTPRecipientsRefused):
+        return "The server refused the recipient address."
+
+    if isinstance(error, smtplib.SMTPSenderRefused):
+        return "The server refused the sender address (NETWATCH_EMAIL_FROM)."
+
+    if isinstance(error, smtplib.SMTPNotSupportedError):
+        return (
+            f"{server} does not support this security mode; "
+            "check NETWATCH_SMTP_SECURITY and NETWATCH_SMTP_PORT."
+        )
+
+    if isinstance(error, ssl.SSLError):
+        return (
+            f"The secure connection to {server} failed. Check that "
+            "NETWATCH_SMTP_SECURITY matches the port (starttls: 587, ssl: 465)."
+        )
+
+    if isinstance(error, smtplib.SMTPException):
+        return f"The server did not accept the email ({type(error).__name__})."
+
+    return f"Could not connect to {server}. Check the server name, port and network."
+
+
 def send_email(settings: EmailSettings, message: EmailMessage) -> None:
     """E-postayı SMTP ile gönderir; şifreli bağlantı doğrulanır."""
 
@@ -178,6 +235,10 @@ class AlertNotifier:
         self.pending_email: list[dict[str, Any]] = []
         self.last_email_time: float | None = None
         self.email_thread: threading.Thread | None = None
+        self.last_test_time: float | None = None
+
+        # E-posta ayarlıydı ama hatalı olduğu için kapatıldıysa nedeni.
+        self.email_problem: str | None = None
 
         if email is not None:
             problem = email.check()
@@ -185,10 +246,76 @@ class AlertNotifier:
             if problem:
                 logger.warning("Email alerts are off: %s", problem)
                 self.email = None
+                self.email_problem = problem
 
     @property
     def minimum_severity(self) -> str:
         return self.severities[0]
+
+    def describe(self) -> dict[str, Any]:
+        """Ayarlar sayfası için bildirim durumu (parola olmadan)."""
+
+        email = self.email
+
+        return {
+            "minimum_severity": self.minimum_severity,
+            "email_enabled": email is not None,
+            "email_problem": self.email_problem,
+            "email": None
+            if email is None
+            else {
+                "server": f"{email.host}:{email.port}",
+                "security": email.security,
+                "sender": email.from_address,
+                "recipients": list(email.recipients),
+                "signs_in": bool(email.username and email.password),
+            },
+        }
+
+    def send_test_email(self) -> tuple[int, dict[str, Any]]:
+        """
+        Test e-postasını hemen gönderir ve (HTTP durumu, yanıt)
+        döndürür; kullanıcı sonucu sayfada görür.
+        """
+
+        if self.email is None:
+            return 400, {
+                "sent": False,
+                "error": self.email_problem
+                or "Email is not set up. Set NETWATCH_SMTP_HOST and NETWATCH_EMAIL_TO.",
+            }
+
+        now = self.clock()
+
+        if (
+            self.last_test_time is not None
+            and now - self.last_test_time < TEST_EMAIL_INTERVAL_SECONDS
+        ):
+            return 429, {
+                "sent": False,
+                "error": "Please wait a few seconds before sending another test email.",
+            }
+
+        self.last_test_time = now
+
+        try:
+            self.sender(self.email, build_test_email(self.email))
+
+        except (OSError, smtplib.SMTPException) as error:
+            logger.warning(
+                "Test email could not be sent to %s:%s (%s)",
+                self.email.host,
+                self.email.port,
+                type(error).__name__,
+            )
+            return 502, {
+                "sent": False,
+                "error": describe_email_error(self.email, error),
+            }
+
+        logger.info("Test email sent")
+
+        return 200, {"sent": True, "recipients": list(self.email.recipients)}
 
     def fetch_new_alerts(self) -> list[dict[str, Any]]:
         """Son bakıştan bu yana eklenen, seçilen düzeydeki uyarılar."""

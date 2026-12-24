@@ -6,6 +6,13 @@ All notable changes to NetWatch are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Send Test Email** on the Settings page: the Notifications box shows the
+  email settings (without the password) and sends a test email right away.
+  If sending fails, the page explains why, for example a rejected password,
+  a port that does not match the security mode, or an unreachable server.
+
 ## [1.5.0] - 2026-12-23
 
 ### Added

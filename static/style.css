@@ -1207,6 +1207,23 @@ h1 {
     overflow-wrap: break-word;
 }
 
+/* Ayarlar sayfasındaki bildirim durumu */
+.notification-panel {
+    margin-top: 28px;
+}
+
+.notification-panel .secondary-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
+.notification-list {
+    margin: 0 0 6px;
+    padding-left: 20px;
+    color: #cbd5e1;
+    line-height: 1.7;
+}
+
 /* Paneldeki masaüstü bildirimi düğmesi */
 .notification-control {
     display: flex;

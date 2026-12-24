@@ -80,6 +80,7 @@ $env:NETWATCH_EMAIL_TO = "you@gmail.com"
 python app.py
 ```
 
+- **Check the settings** on the Settings page: the Notifications box shows the server and recipients (never the password), and **Send Test Email** sends a test right away. If it fails, the reason is shown, for example a rejected password (Gmail and Outlook need an app password), a wrong port for the security mode, or an unreachable server.
 - **At most one email per minute.** Alerts that arrive in between are sent together in the next email (up to 50 are listed), so an attack does not fill the mailbox.
 - The connection is encrypted and the server certificate is checked. A password is never sent over an unencrypted connection: with `none` and a password, email stays off and the log says why.
 - Emails are sent in the background; a slow or unreachable server does not delay the dashboard. Failures are written to the log without the password or the server's full reply.
