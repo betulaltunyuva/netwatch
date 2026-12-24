@@ -1,10 +1,14 @@
-import ipaddress
 import os
 from collections.abc import Mapping
 from typing import Any
 
 from database import get_connection
-from detector import ThreatDetector
+from detector import (
+    ThreatDetector,
+    format_trusted_devices,
+    ip_sort_key,
+    parse_trusted_devices,
+)
 from logger import get_logger
 
 logger = get_logger(__name__)
@@ -87,43 +91,28 @@ def read_saved_settings() -> dict[str, Any]:
     return saved
 
 
-def parse_trusted_ips(value: Any) -> tuple[list[str], str | None]:
+def parse_trusted_ips(value: Any) -> tuple[dict[str, frozenset[str]], str | None]:
     """
-    Güvenilir IP listesini doğrular. Liste veya virgül, boşluk
-    ya da satırla ayrılmış metin kabul eder.
+    Güvenilir cihaz listesini doğrular: her adresin ardından isteğe
+    bağlı kural grupları (ör. "192.168.1.2 dns"). Liste veya virgül,
+    boşluk ya da satırla ayrılmış metin kabul eder.
 
-    (sıralı IP listesi, hata mesajı veya None) döndürür.
+    ({adres: muaf gruplar}, hata mesajı veya None) döndürür.
     """
 
-    if isinstance(value, str):
-        items = value.replace(",", " ").split()
+    devices, error = parse_trusted_devices(value)
 
-    elif isinstance(value, list) and all(isinstance(item, str) for item in value):
-        items = [item.strip() for item in value if item.strip()]
+    if error:
+        return {}, error
 
-    else:
-        return [], "Must be a list of IP addresses."
+    if len(devices) > MAX_TRUSTED_IPS:
+        return {}, f"At most {MAX_TRUSTED_IPS} addresses can be trusted."
 
-    addresses = []
-
-    for item in items:
-        try:
-            address = str(ipaddress.ip_address(item))
-
-        except ValueError:
-            return [], f"{item[:60]} is not a valid IP address."
-
-        if address not in addresses:
-            addresses.append(address)
-
-    if len(addresses) > MAX_TRUSTED_IPS:
-        return [], f"At most {MAX_TRUSTED_IPS} addresses can be trusted."
-
-    return addresses, None
+    return devices, None
 
 
-def read_trusted_ips() -> list[str]:
-    """Kaydedilmiş güvenilir IP adreslerini liste olarak döndürür."""
+def read_trusted_devices() -> dict[str, frozenset[str]]:
+    """Kaydedilmiş güvenilir cihazları {adres: muaf gruplar} olarak döndürür."""
 
     with get_connection() as connection:
         row = connection.execute(
@@ -132,11 +121,17 @@ def read_trusted_ips() -> list[str]:
         ).fetchone()
 
     if row is None:
-        return []
+        return {}
 
-    addresses, error = parse_trusted_ips(row["setting_value"] or "")
+    devices, error = parse_trusted_ips(row["setting_value"] or "")
 
-    return [] if error else addresses
+    return {} if error else devices
+
+
+def read_trusted_ips() -> list[str]:
+    """Kaydedilmiş güvenilir adresler (kural gruplarına bakılmadan)."""
+
+    return sorted(read_trusted_devices(), key=ip_sort_key)
 
 
 def environment_retention_days() -> int:
@@ -182,7 +177,7 @@ def apply_saved_detector_settings(detector: ThreatDetector) -> None:
         if minimum <= value <= maximum:
             setattr(detector, name, value)
 
-    detector.trusted_ips = set(read_trusted_ips())
+    detector.trusted_devices = read_trusted_devices()
 
 
 def describe_source(name: str, saved: Mapping[str, Any]) -> str:
@@ -233,18 +228,10 @@ def get_settings_data(detector: ThreatDetector) -> dict[str, Any]:
         "trusted_ips": {
             "name": TRUSTED_IPS_SETTING,
             "label": "Trusted devices",
-            "value": sorted(detector.trusted_ips, key=ip_sort_key),
+            "value": detector.trusted_entries(),
             "maximum": MAX_TRUSTED_IPS,
         },
     }
-
-
-def ip_sort_key(value: str) -> tuple[int, int]:
-    """IP adreslerini sayısal sıraya göre dizer (IPv4 önce)."""
-
-    address = ipaddress.ip_address(value)
-
-    return (address.version, int(address))
 
 
 def validate_settings(values: Any) -> tuple[dict[str, Any], dict[str, str]]:
@@ -264,12 +251,12 @@ def validate_settings(values: Any) -> tuple[dict[str, Any], dict[str, str]]:
 
     for name, raw_value in values.items():
         if name == TRUSTED_IPS_SETTING:
-            addresses, error = parse_trusted_ips(raw_value)
+            devices, error = parse_trusted_ips(raw_value)
 
             if error:
                 errors[name] = error
             else:
-                clean[name] = addresses
+                clean[name] = devices
 
             continue
 
@@ -330,7 +317,7 @@ def save_settings(values: Any, detector: ThreatDetector) -> dict[str, Any]:
             setattr(detector, name, value)
 
         elif name == TRUSTED_IPS_SETTING:
-            detector.trusted_ips = set(value)
+            detector.trusted_devices = dict(value)
 
     return {"saved": True, "errors": {}}
 
@@ -338,8 +325,9 @@ def save_settings(values: Any, detector: ThreatDetector) -> dict[str, Any]:
 def format_setting_value(value: object) -> str:
     """Ayar değerini veritabanında saklanacak metne çevirir."""
 
-    if isinstance(value, list):
-        return ",".join(value)
+    if isinstance(value, dict):
+        # "192.168.1.2 dns,192.168.1.5": eski "a,b" biçimiyle uyumlu.
+        return ",".join(format_trusted_devices(value))
 
     return str(value)
 
@@ -354,4 +342,4 @@ def reset_settings(detector: ThreatDetector) -> None:
         )
 
     detector.reset_settings()
-    detector.trusted_ips = set()
+    detector.trusted_devices = {}

@@ -2,7 +2,12 @@ import unittest
 from time import time
 from unittest.mock import patch
 
-from detector import ThreatDetector
+from detector import (
+    ALL_TRUSTED_GROUPS,
+    ThreatDetector,
+    format_trusted_devices,
+    parse_trusted_devices,
+)
 
 
 class ThreatDetectorTests(unittest.TestCase):
@@ -380,6 +385,87 @@ class ThreatDetectorTests(unittest.TestCase):
         alert = self.detector.analyze_arp_reply("10.0.0.53", "bb:bb:bb:bb:bb:bb", 1001)
 
         self.assertEqual(alert["alert_type"], "ARP_SPOOFING")
+
+    def test_device_trusted_for_some_rules_is_still_checked_by_the_others(self):
+        # Pi-hole yalnızca DNS kuralından muaf.
+        self.detector.trusted_devices = parse_trusted_devices("10.0.0.53 dns")[0]
+
+        dns_queries = [("10.0.0.53", "UDP", {"destination_port": 53})] * 200
+
+        self.assertEqual(self.alert_types(dns_queries), [])
+
+        # Ele geçirilip port taraması yaparsa yine bildirilir.
+        scan = [
+            ("10.0.0.53", "TCP", {"destination_port": port, "tcp_flags": "S"})
+            for port in range(20, 40)
+        ]
+
+        self.assertEqual(self.alert_types(scan), ["PORT_SCAN"])
+
+    def test_trusted_sweep_rule_also_covers_arp_requests(self):
+        self.detector.trusted_devices = parse_trusted_devices("192.168.1.66 sweep")[0]
+
+        for n in range(1, 40):
+            self.assertIsNone(
+                self.detector.analyze_arp_request(
+                    "192.168.1.66", f"192.168.1.{n}", 1000
+                )
+            )
+
+        self.detector.trusted_devices = parse_trusted_devices("192.168.1.66 dns")[0]
+
+        alerts = [
+            self.detector.analyze_arp_request("192.168.1.66", f"192.168.1.{n}", 2000)
+            for n in range(1, 40)
+        ]
+
+        self.assertIn(
+            "NETWORK_SWEEP", [alert["alert_type"] for alert in alerts if alert]
+        )
+
+
+class TrustedDeviceParsingTests(unittest.TestCase):
+    def test_rules_follow_the_address(self):
+        devices, error = parse_trusted_devices(
+            "192.168.1.2 dns\n192.168.1.40: traffic, FLOOD\n192.168.1.5\nfe80::1 scan+sweep"
+        )
+
+        self.assertIsNone(error)
+        self.assertEqual(devices["192.168.1.2"], frozenset({"dns"}))
+        self.assertEqual(devices["192.168.1.40"], frozenset({"traffic", "flood"}))
+        self.assertEqual(devices["192.168.1.5"], ALL_TRUSTED_GROUPS)
+        self.assertEqual(devices["fe80::1"], frozenset({"scan", "sweep"}))
+
+    def test_old_saved_lists_trust_every_rule(self):
+        devices, error = parse_trusted_devices("192.168.1.5,10.0.0.53")
+
+        self.assertIsNone(error)
+        self.assertEqual(set(devices.values()), {ALL_TRUSTED_GROUPS})
+
+    def test_entries_are_written_back_in_one_form(self):
+        devices = parse_trusted_devices(
+            "10.0.0.9 traffic dns\n10.0.0.2 all\n10.0.0.2 dns"
+        )[0]
+
+        self.assertEqual(
+            format_trusted_devices(devices), ["10.0.0.2", "10.0.0.9 dns traffic"]
+        )
+        self.assertEqual(
+            parse_trusted_devices(format_trusted_devices(devices))[0], devices
+        )
+
+    def test_invalid_entries_are_explained(self):
+        for value, expected in (
+            ("dns 192.168.1.2", "before the rule"),
+            ("192.168.1.2 dsn", "not a valid IP address or rule"),
+            ("192.168.1.300", "not a valid IP address"),
+            (5, "Must be a list"),
+        ):
+            with self.subTest(value=value):
+                devices, error = parse_trusted_devices(value)
+
+                self.assertEqual(devices, {})
+                self.assertIn(expected, error)
 
 
 if __name__ == "__main__":

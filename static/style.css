@@ -1312,6 +1312,11 @@ h1 {
     font-size: 13px;
 }
 
+.setting-meta code {
+    color: #cbd5e1;
+    font-family: Consolas, "Courier New", monospace;
+}
+
 .setting-meta {
     margin-top: 5px;
     color: #94a3b8;

@@ -37,7 +37,7 @@
 <td align="center" width="20%"><h2>12 / 14</h2>attacks detected<br><sub>in labeled scenarios</sub></td>
 <td align="center" width="20%"><h2>8</h2>detection rules<br><sub>7 rules + 1 that learns each device</sub></td>
 <td align="center" width="20%"><h2>3</h2>domain sources<br><sub>DNS · TLS SNI · HTTP</sub></td>
-<td align="center" width="20%"><h2>219</h2>automated tests<br><sub>Python and JavaScript, ~90% coverage</sub></td>
+<td align="center" width="20%"><h2>226</h2>automated tests<br><sub>Python and JavaScript, ~90% coverage</sub></td>
 <td align="center" width="20%"><h2>0</h2>cloud services<br><sub>data stays local; email alerts are optional</sub></td>
 </tr>
 </table>
@@ -108,7 +108,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
     <td width="50%" valign="top">
 
 ### 🛠️ Stay in control
-- **Settings page** for thresholds, trusted devices and data retention, applied without a restart
+- **Settings page** for thresholds, trusted devices (per rule) and data retention, applied without a restart
 - **Alert history** with filters and a "mark as seen" status; the menu shows unseen alerts
 - **CSV and PCAP export** of packets, alerts and domain activity, ready for spreadsheets and Wireshark
 - **Automatic cleanup** of old records, then the database file is compacted
@@ -122,7 +122,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 ### 🧪 Built to last
 - **Separate capture process** that is restarted if it crashes
 - **Versioned database migrations** with a backup before every upgrade
-- **219 tests** (Python and JavaScript), about 90% coverage, and type checking with mypy
+- **226 tests** (Python and JavaScript), about 90% coverage, and type checking with mypy
 - **Measured performance:** 3,000 to 7,000 packets/s processing on a laptop, every page under 0.6 s with a million stored packets
 - **CI on every push:** formatting, lint, types, tests, coverage and a weekly dependency vulnerability scan
 - **Local-only by design:** Host checks, CSRF protection and a strict Content-Security-Policy
@@ -274,7 +274,7 @@ Packet, alert, and domain tables are indexed by time and address. The schema ver
 | Unusual Traffic | After learning a device for 60 active minutes: it sends 5 times its usual amount and at least 1,000 packets in a minute, and fewer than a quarter of them are answered | Medium |
 | Alert Cooldown | Prevents the same alert from repeating for 30 seconds | — |
 
-The first seven rules use fixed limits. **Unusual Traffic** learns each local device instead: a camera that usually sends 10 packets a minute is unusual at 1,000, a laptop is not. The reply condition separates downloads and backups (two-way traffic) from floods (one-way). Both IPv4 and IPv6 traffic is analyzed. Busy devices such as a Pi-hole can be marked as **Trusted Devices**, and every threshold can be changed on the **Settings** page without restarting. See [Detection Rules](docs/detection.md) for how each rule avoids common false alarms.
+The first seven rules use fixed limits. **Unusual Traffic** learns each local device instead: a camera that usually sends 10 packets a minute is unusual at 1,000, a laptop is not. The reply condition separates downloads and backups (two-way traffic) from floods (one-way). Both IPv4 and IPv6 traffic is analyzed. Busy devices such as a Pi-hole can be marked as **Trusted Devices** for only the rules they need (for example `192.168.1.2 dns`), and every threshold can be changed on the **Settings** page without restarting. See [Detection Rules](docs/detection.md) for how each rule avoids common false alarms.
 
 ---
 
@@ -288,7 +288,7 @@ The rules are measured, not just described. The [`evaluation/`](evaluation/) fol
 | Normal scenarios with a false alarm (default settings) | **1 / 12** |
 | Extra or wrongly attributed alerts during attacks | **0** |
 
-The two misses are very slow scans (one port every 15 seconds, one device every 3 seconds); the false alarm is a Pi-hole, which goes away once it is added to Trusted Devices. A camera that joins a botnet after an hour of normal traffic is caught by the learning rule in 20 seconds, while a laptop downloading a game update and a NAS uploading a backup stay quiet. The first measurement found five problems in the rules, which are now fixed. See the [full results](evaluation/RESULTS.md) and [how the scenarios are built and what the numbers do not mean](evaluation/README.md).
+The two misses are very slow scans (one port every 15 seconds, one device every 3 seconds); the false alarm is a Pi-hole, which goes away once it is trusted for DNS traffic only. A camera that joins a botnet after an hour of normal traffic is caught by the learning rule in 20 seconds, while a laptop downloading a game update and a NAS uploading a backup stay quiet. The first measurement found five problems in the rules, which are now fixed. See the [full results](evaluation/RESULTS.md) and [how the scenarios are built and what the numbers do not mean](evaluation/README.md).
 
 ```bash
 python -m evaluation.evaluate                     # print the results
@@ -454,7 +454,7 @@ More: [all variables and the health check](docs/configuration.md)
 
 ```bash
 pip install -r requirements-dev.txt
-python -m unittest discover -s tests -v    # 201 Python tests
+python -m unittest discover -s tests -v    # 208 Python tests
 node --test tests/js/*.test.js             # 18 JavaScript tests (Node.js, no npm packages)
 ruff format --check . && ruff check .      # formatting and lint
 mypy                                       # type check

@@ -63,13 +63,13 @@
 
                 <div class="setting-field form-group trusted-ips-field">
 
-                    <label for="setting-TRUSTED_IPS">IP addresses</label>
+                    <label for="setting-TRUSTED_IPS">IP addresses and, optionally, rules</label>
 
                     <textarea
                         id="setting-TRUSTED_IPS"
                         name="TRUSTED_IPS"
-                        rows="3"
-                        placeholder="192.168.1.5"
+                        rows="4"
+                        placeholder="192.168.1.2 dns&#10;192.168.1.5"
                         spellcheck="false"
                         autocomplete="off"
                         aria-describedby="setting-TRUSTED_IPS-help setting-TRUSTED_IPS-error"
@@ -87,9 +87,15 @@
                     id="setting-TRUSTED_IPS-help"
                     class="setting-meta"
                 >
-                    Traffic volume and scan rules never alert on these devices,
-                    for example a Pi-hole or a backup server that is busy by design.
-                    ARP spoofing is still checked for them. One address per line.
+                    One device per line. After the address, name the rules the
+                    device may break: <code>dns</code> (high DNS traffic),
+                    <code>scan</code> (port scans), <code>sweep</code> (network
+                    sweeps), <code>flood</code> (SYN and ICMP floods) or
+                    <code>traffic</code> (unusual traffic). For example
+                    <code>192.168.1.2 dns</code> for a Pi-hole: it can answer any
+                    number of DNS queries, but is still reported if it starts
+                    scanning. An address without rules is trusted for all of them.
+                    ARP spoofing is always checked.
                 </p>
 
             </div>

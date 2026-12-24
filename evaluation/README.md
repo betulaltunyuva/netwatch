@@ -72,7 +72,7 @@ a fixed seed, so every run gives the same numbers.
 |---|---|---|
 | Very slow nmap scan (`-T1`, one port every 15 s) | Only one port falls inside the 10-second port scan window. | Raise **Port scan time window** (e.g. to 600 seconds) if slow scans matter to you; it costs a little memory per source. |
 | Very slow host discovery (one device every 3 s) | Only 5 devices fall inside the 15-second sweep window. | Raise **Network sweep time window** if slow sweeps matter to you. |
-| Pi-hole at a busy hour, default settings | 15 DNS queries per second is above the 10 per second limit, and it is real traffic. | Add the Pi-hole to **Trusted Devices** on the Settings page. The next row of the results shows that this removes the alarm. |
+| Pi-hole at a busy hour, default settings | 15 DNS queries per second is above the 10 per second limit, and it is real traffic. | Add the Pi-hole to **Trusted Devices** for the DNS rule only (`192.168.1.5 dns`). The next row of the results shows that this removes the alarm, while scans and floods from the Pi-hole are still reported. |
 
 ## What the First Measurement Changed
 

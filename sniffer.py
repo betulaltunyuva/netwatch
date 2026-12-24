@@ -11,7 +11,7 @@ from database import (
     save_device_baselines,
     save_packets,
 )
-from detector import Alert, ThreatDetector
+from detector import Alert, ThreatDetector, parse_trusted_devices
 from device_identity import extract_hostnames
 from device_manager import is_local_ip, save_device_hostnames, save_devices
 from domain_extractor import DomainExtractor
@@ -858,7 +858,7 @@ class NetworkMonitor:
                 setattr(self.detector, name, int(value))
 
             elif name == "trusted_ips":
-                self.detector.trusted_ips = set(value)
+                self.detector.trusted_devices = parse_trusted_devices(value)[0]
 
     def get_health(self) -> dict[str, Any]:
         """Paket yakalamanın ve kayıtların durumunu döndürür."""

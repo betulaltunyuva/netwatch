@@ -8,6 +8,13 @@ All notable changes to NetWatch are listed here. The format follows
 
 ### Added
 
+- **Trusted devices per rule**: on the Settings page, a trusted device can
+  be followed by the rules it may break, for example `192.168.1.2 dns` for a
+  Pi-hole. It is then exempt from the high DNS traffic rule only, and a scan
+  or flood from it is still reported. Rule names: `dns`, `scan`, `sweep`,
+  `flood`, `traffic`. An address without rule names is trusted for all of
+  them, so saved settings keep their meaning. The evaluation's Pi-hole is now
+  trusted for `dns` only and still raises no alarm.
 - **Send Test Email** on the Settings page: the Notifications box shows the
   email settings (without the password) and sends a test email right away.
   If sending fails, the page explains why, for example a rejected password,

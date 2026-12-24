@@ -33,7 +33,23 @@ The other rules use the same limits for every device. This one learns each local
 
 ## Trusted Devices
 
-Some devices are busy by design, for example a Pi-hole that forwards every DNS query in the house. Add them under **Trusted Devices** on the Settings page and the traffic volume and scan rules will not alert on them. ARP spoofing is still checked for trusted devices, because an attacker would impersonate exactly these.
+Some devices are busy by design, for example a Pi-hole that forwards every DNS query in the house. Add them under **Trusted Devices** on the Settings page, one per line, with the rules they may break:
+
+```text
+192.168.1.2 dns
+192.168.1.40 traffic flood
+192.168.1.5
+```
+
+| Rule name | Rules it covers |
+|---|---|
+| `dns` | High DNS Traffic |
+| `scan` | Port Scan, UDP Port Scan |
+| `sweep` | Network Sweep |
+| `flood` | SYN Flood, ICMP Flood |
+| `traffic` | Unusual Traffic |
+
+**Trust only what the device needs.** A Pi-hole trusted for `dns` can answer any number of DNS queries, but if it is taken over and starts scanning the network, the scan is still reported. An address without rule names is trusted for all of them, as in earlier versions, so saved settings keep working; `all` means the same. ARP spoofing is checked for every device, because an attacker would impersonate exactly these. A device that is trusted for only some rules is still learned for unusual traffic.
 
 ## Custom Thresholds
 

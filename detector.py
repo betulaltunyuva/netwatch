@@ -1,7 +1,7 @@
 import ipaddress
 import os
 from collections import defaultdict, deque
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import datetime
 from functools import lru_cache
 from time import time
@@ -15,6 +15,122 @@ logger = get_logger(__name__)
 
 # Bir güvenlik uyarısı: alert_type, severity, message, source_ip.
 Alert = dict[str, Any]
+
+# Güvenilir cihazların muaf tutulabileceği kural grupları. Bir
+# cihaz yalnızca bazı gruplardan muaf olabilir: ör. Pi-hole yalnızca
+# "dns" grubundan muafsa, ele geçirilip tarama yaptığında yine
+# uyarı verilir. ARP spoofing kontrolü hiçbir cihaz için atlanmaz.
+TRUSTED_RULE_GROUPS: dict[str, tuple[str, ...]] = {
+    "dns": ("HIGH_DNS_TRAFFIC",),
+    "scan": ("PORT_SCAN", "UDP_SCAN"),
+    "sweep": ("NETWORK_SWEEP",),
+    "flood": ("SYN_FLOOD", "ICMP_FLOOD"),
+    "traffic": ("TRAFFIC_ANOMALY",),
+}
+
+ALL_TRUSTED_GROUPS = frozenset(TRUSTED_RULE_GROUPS)
+
+# Uyarı türü -> kural grubu
+RULE_GROUP_OF_ALERT = {
+    alert_type: group
+    for group, alert_types in TRUSTED_RULE_GROUPS.items()
+    for alert_type in alert_types
+}
+
+
+def parse_trusted_devices(value: Any) -> tuple[dict[str, frozenset[str]], str | None]:
+    """
+    Güvenilir cihaz listesini okur. Her adresin ardından isteğe
+    bağlı olarak kural grupları gelir; grup yazılmazsa cihaz bütün
+    gruplardan muaftır (eski ayarlarla aynı anlam):
+
+        192.168.1.2 dns
+        192.168.1.40 traffic flood
+        192.168.1.5
+
+    Satır, virgül veya boşlukla ayrılmış metin ya da metin listesi
+    kabul edilir. ({adres: gruplar}, hata mesajı veya None) döndürür.
+    """
+
+    if isinstance(value, list) and all(isinstance(item, str) for item in value):
+        value = "\n".join(value)
+
+    if not isinstance(value, str):
+        return {}, "Must be a list of IP addresses."
+
+    devices: dict[str, set[str]] = {}
+    current: str | None = None
+
+    for token in value.replace(",", " ").replace("+", " ").replace("=", " ").split():
+        group = token.strip().lower()
+
+        if group in TRUSTED_RULE_GROUPS or group == "all":
+            if current is None:
+                return {}, f"Write an IP address before the rule {token[:20]}."
+
+            devices[current].update(ALL_TRUSTED_GROUPS if group == "all" else {group})
+            continue
+
+        address = read_ip_token(token)
+
+        if address is None:
+            return {}, (
+                f"{token[:60]} is not a valid IP address or rule "
+                f"({', '.join(TRUSTED_RULE_GROUPS)})."
+            )
+
+        current = address
+        devices.setdefault(address, set())
+
+    # Grup yazılmayan cihaz bütün kurallardan muaftır.
+    return {
+        address: frozenset(groups) if groups else ALL_TRUSTED_GROUPS
+        for address, groups in devices.items()
+    }, None
+
+
+def read_ip_token(token: str) -> str | None:
+    """Adresi tek biçimde döndürür; "192.168.1.2:" gibi iki nokta kabul edilir."""
+
+    for candidate in (token, token[:-1] if token.endswith(":") else None):
+        if not candidate:
+            continue
+
+        try:
+            return str(ipaddress.ip_address(candidate))
+
+        except ValueError:
+            continue
+
+    return None
+
+
+def ip_sort_key(value: str) -> tuple[int, int]:
+    """IP adreslerini sayısal sıraya göre dizer (IPv4 önce)."""
+
+    address = ipaddress.ip_address(value)
+
+    return (address.version, int(address))
+
+
+def format_trusted_device(address: str, groups: frozenset[str]) -> str:
+    """{adres: gruplar} kaydını "192.168.1.2 dns" biçiminde yazar."""
+
+    if groups >= ALL_TRUSTED_GROUPS:
+        return address
+
+    ordered = [group for group in TRUSTED_RULE_GROUPS if group in groups]
+
+    return " ".join([address, *ordered])
+
+
+def format_trusted_devices(devices: dict[str, frozenset[str]]) -> list[str]:
+    """Güvenilir cihazları adrese göre sıralı, okunabilir satırlar olarak yazar."""
+
+    return [
+        format_trusted_device(address, devices[address])
+        for address in sorted(devices, key=ip_sort_key)
+    ]
 
 
 class ThreatDetector:
@@ -150,10 +266,9 @@ class ThreatDetector:
             defaultdict(deque)
         )
 
-        # Güvenilir cihazlar: trafik miktarına veya taramaya
-        # dayalı kurallar bu adresler için uyarı üretmez.
+        # Güvenilir cihazlar: adres -> muaf olduğu kural grupları.
         # ARP spoofing kontrolü bunlar için de yapılır.
-        self.trusted_ips: set[str] = set()
+        self.trusted_devices: dict[str, frozenset[str]] = {}
 
         # IP adresi -> (MAC adresi, son görülme zamanı)
         self.arp_table: dict[str, tuple[str, float]] = {}
@@ -163,6 +278,35 @@ class ThreatDetector:
 
         self.last_state_cleanup = time()
 
+    @property
+    def trusted_ips(self) -> set[str]:
+        """Bir veya daha fazla kuraldan muaf tutulan adresler."""
+
+        return set(self.trusted_devices)
+
+    @trusted_ips.setter
+    def trusted_ips(self, addresses: Iterable[str]) -> None:
+        """Adresleri bütün kurallardan muaf tutar (eski kullanım)."""
+
+        self.trusted_devices = {address: ALL_TRUSTED_GROUPS for address in addresses}
+
+    def trusted_entries(self) -> list[str]:
+        """Güvenilir cihazlar "192.168.1.2 dns" biçiminde, adrese göre sıralı."""
+
+        return format_trusted_devices(self.trusted_devices)
+
+    def is_trusted(self, ip_value: str | None, alert_type: str) -> bool:
+        """Cihaz bu uyarı türünün kural grubundan muaf mı?"""
+
+        groups = self.trusted_devices.get(ip_value or "")
+
+        if not groups:
+            return False
+
+        group = RULE_GROUP_OF_ALERT.get(alert_type)
+
+        return group is not None and group in groups
+
     def get_settings(self) -> dict[str, Any]:
         """
         Değiştirilebilir eşikleri ve güvenilir cihazları döndürür.
@@ -170,7 +314,7 @@ class ThreatDetector:
         """
 
         settings = {name: getattr(self, name) for name in self.CONFIGURABLE_SETTINGS}
-        settings["trusted_ips"] = sorted(self.trusted_ips)
+        settings["trusted_ips"] = self.trusted_entries()
 
         return settings
 
@@ -669,7 +813,7 @@ class ThreatDetector:
             not source_ip
             or not target_ip
             or source_ip in ("0.0.0.0", target_ip)
-            or source_ip in self.trusted_ips
+            or self.is_trusted(source_ip, "NETWORK_SWEEP")
         ):
             return None
 
@@ -792,7 +936,12 @@ class ThreatDetector:
         if destination_ip is not None and is_local_unicast(destination_ip):
             self.baseline.add_received(destination_ip, current_time)
 
-        if source_ip in self.trusted_ips:
+        # Bütün kurallardan muaf cihaz için hiçbir kural çalışmaz
+        # (öğrenme profili de tutulmaz). Yalnızca bazı kurallardan
+        # muafsa kurallar çalışır, o gruplardaki uyarılar sonda atılır.
+        trusted_groups = self.trusted_devices.get(source_ip)
+
+        if trusted_groups is not None and trusted_groups >= ALL_TRUSTED_GROUPS:
             return detected_alerts
 
         anomaly_alert = self.detect_traffic_anomaly(source_ip, current_time)
@@ -878,6 +1027,13 @@ class ThreatDetector:
 
                 if sweep_alert is not None:
                     detected_alerts.append(sweep_alert)
+
+        if trusted_groups:
+            detected_alerts = [
+                alert
+                for alert in detected_alerts
+                if not self.is_trusted(source_ip, alert["alert_type"])
+            ]
 
         return detected_alerts
 

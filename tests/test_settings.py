@@ -123,6 +123,35 @@ class TrustedDeviceSettingsTests(unittest.TestCase):
         self.assertEqual(restarted_detector.trusted_ips, set())
         self.assertEqual(settings_manager.read_trusted_ips(), [])
 
+    def test_rules_per_device_are_saved_and_applied(self):
+        result = settings_manager.save_settings(
+            {"TRUSTED_IPS": "192.168.1.2 DNS\n192.168.1.5"}, detector=self.detector
+        )
+
+        self.assertTrue(result["saved"])
+        self.assertTrue(self.detector.is_trusted("192.168.1.2", "HIGH_DNS_TRAFFIC"))
+        self.assertFalse(self.detector.is_trusted("192.168.1.2", "PORT_SCAN"))
+        self.assertTrue(self.detector.is_trusted("192.168.1.5", "PORT_SCAN"))
+        self.assertFalse(self.detector.is_trusted("192.168.1.5", "ARP_SPOOFING"))
+
+        restarted_detector = ThreatDetector()
+        settings_manager.apply_saved_detector_settings(restarted_detector)
+
+        self.assertEqual(
+            restarted_detector.trusted_devices, self.detector.trusted_devices
+        )
+        self.assertEqual(
+            settings_manager.get_settings_data(restarted_detector)["trusted_ips"][
+                "value"
+            ],
+            ["192.168.1.2 dns", "192.168.1.5"],
+        )
+        # Ayrı süreçteki dedektöre de aynı biçimde gider.
+        self.assertEqual(
+            restarted_detector.get_settings()["trusted_ips"],
+            ["192.168.1.2 dns", "192.168.1.5"],
+        )
+
     def test_invalid_trusted_devices_are_rejected(self):
         too_many = [f"10.0.0.{index}" for index in range(1, 60)]
 

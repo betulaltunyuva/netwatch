@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from detector import ThreatDetector
+from detector import ThreatDetector, parse_trusted_devices
 from evaluation.scenarios import SCENARIOS, START_TIME, Scenario
 from sniffer import NetworkMonitor
 
@@ -141,7 +141,7 @@ def run_scenario(
     packets = scenario.build(random.Random(SEED))
 
     detector = detector or make_detector()
-    detector.trusted_ips = set(scenario.trusted_ips)
+    detector.trusted_devices = parse_trusted_devices(list(scenario.trusted_ips))[0]
 
     try:
         alerts, _ = replay_packets(packets, detector, START_TIME)
@@ -168,7 +168,7 @@ def replay_pcap(
     from scapy.utils import PcapReader
 
     detector = make_detector()
-    detector.trusted_ips = set(trusted_ips)
+    detector.trusted_devices = parse_trusted_devices(list(trusted_ips))[0]
 
     with PcapReader(str(path)) as reader:
         packets = list(reader)
