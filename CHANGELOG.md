@@ -6,6 +6,8 @@ All notable changes to NetWatch are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-24
+
 ### Added
 
 - **One-command start on Windows**: `.\start.cmd` (or double-click it) runs
@@ -16,7 +18,6 @@ All notable changes to NetWatch are listed here. The format follows
   Options: `-Elevate` (administrator window), `-Port`, `-NoBrowser` and
   `-Check` (set up only). A new Windows CI job runs the script on a clean
   machine.
-
 - **Trusted devices per rule**: on the Settings page, a trusted device can
   be followed by the rules it may break, for example `192.168.1.2 dns` for a
   Pi-hole. It is then exempt from the high DNS traffic rule only, and a scan
@@ -233,7 +234,8 @@ Development before versioning, by date:
 - **2026-03-27** — First version: live packet capture with Scapy and a
   real-time dashboard.
 
-[Unreleased]: https://github.com/betulaltunyuva/Netwatch/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/betulaltunyuva/Netwatch/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/betulaltunyuva/Netwatch/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/betulaltunyuva/Netwatch/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/betulaltunyuva/Netwatch/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/betulaltunyuva/Netwatch/compare/v1.2.0...v1.3.0

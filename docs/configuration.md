@@ -93,7 +93,7 @@ python app.py
 ```json
 {
   "status": "ok",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "problems": [],
   "warnings": [],
   "capture": { "mode": "live", "total_packets": 54, "seconds_since_last_packet": 0.0,
