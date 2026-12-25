@@ -6,6 +6,8 @@ All notable changes to NetWatch are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-25
+
 ### Added
 
 - **`start.sh` for Linux and macOS**, the counterpart of `start.ps1`: it sets
@@ -251,7 +253,8 @@ Development before versioning, by date:
 - **2026-03-27** — First version: live packet capture with Scapy and a
   real-time dashboard.
 
-[Unreleased]: https://github.com/betulaltunyuva/Netwatch/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/betulaltunyuva/Netwatch/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/betulaltunyuva/Netwatch/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/betulaltunyuva/Netwatch/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/betulaltunyuva/Netwatch/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/betulaltunyuva/Netwatch/compare/v1.3.0...v1.4.0
