@@ -6,11 +6,13 @@ Seçilen önem düzeyindeki (varsayılan: CRITICAL) yeni uyarılar
 
 - canlı panele gönderilir; tarayıcı izin verdiyse masaüstü
   bildirimi olarak gösterilir,
-- e-posta ayarlıysa e-postayla gönderilir.
+- e-posta ayarlıysa e-postayla gönderilir,
+- telefon bildirimi ayarlıysa (ntfy, Discord, Slack) push.py
+  ile gönderilir.
 
 Uyarılar veritabanından okunduğu için paket yakalama ayrı
 süreçte de çalışsa aynı şekilde çalışır. E-posta, NetWatch'ın
-bilgisayar dışına veri gönderen tek özelliğidir ve varsayılan
+bilgisayar dışına veri gönderen iki özelliğidir ve varsayılan
 olarak kapalıdır.
 """
 
@@ -25,6 +27,13 @@ from typing import Any
 
 from database import get_connection
 from logger import get_logger
+from push import (
+    PushSettings,
+    build_push,
+    build_test_push,
+    describe_push_error,
+    send_push,
+)
 
 logger = get_logger(__name__)
 
@@ -46,6 +55,13 @@ SMTP_TIMEOUT_SECONDS = 15
 
 # Ayarlar sayfasındaki test e-postası en fazla bu sıklıkta gönderilir.
 TEST_EMAIL_INTERVAL_SECONDS = 10
+
+# Telefon bildirimi: ilk uyarı hemen gider; saldırı sürerken
+# telefon sürekli çalmasın diye sonrakiler 30 saniyede bir
+# toplu gönderilir.
+PUSH_INTERVAL_SECONDS = 30
+
+PushSender = Callable[[PushSettings, bytes, dict[str, str]], None]
 
 
 def normalize_severity(value: Any) -> str:
@@ -222,11 +238,15 @@ class AlertNotifier:
         email: EmailSettings | None = None,
         sender: Callable[[EmailSettings, EmailMessage], None] = send_email,
         clock: Callable[[], float] = monotonic,
+        push: PushSettings | None = None,
+        push_sender: PushSender = send_push,
     ) -> None:
         self.severities = severities_from(minimum_severity)
         self.email = email
         self.sender = sender
         self.clock = clock
+        self.push = push
+        self.push_sender = push_sender
 
         # None: henüz bakılmadı. İlk bakışta mevcut uyarılar
         # atlanır; yalnızca NetWatch açıldıktan sonrakiler bildirilir.
@@ -239,6 +259,20 @@ class AlertNotifier:
 
         # E-posta ayarlıydı ama hatalı olduğu için kapatıldıysa nedeni.
         self.email_problem: str | None = None
+
+        self.pending_push: list[dict[str, Any]] = []
+        self.last_push_time: float | None = None
+        self.push_thread: threading.Thread | None = None
+        self.last_test_push_time: float | None = None
+        self.push_problem: str | None = None
+
+        if push is not None:
+            problem = push.check()
+
+            if problem:
+                logger.warning("Phone notifications are off: %s", problem)
+                self.push = None
+                self.push_problem = problem
 
         if email is not None:
             problem = email.check()
@@ -270,6 +304,12 @@ class AlertNotifier:
                 "recipients": list(email.recipients),
                 "signs_in": bool(email.username and email.password),
             },
+            "push_enabled": self.push is not None,
+            "push_problem": self.push_problem,
+            # Adresin yolu gizli anahtar içerebilir; yalnızca sunucu gösterilir.
+            "push": None
+            if self.push is None
+            else {"service": self.push.service, "host": self.push.host},
         }
 
     def send_test_email(self) -> tuple[int, dict[str, Any]]:
@@ -316,6 +356,45 @@ class AlertNotifier:
         logger.info("Test email sent")
 
         return 200, {"sent": True, "recipients": list(self.email.recipients)}
+
+    def send_test_push(self) -> tuple[int, dict[str, Any]]:
+        """Test bildirimini hemen gönderir ve (HTTP durumu, yanıt) döndürür."""
+
+        if self.push is None:
+            return 400, {
+                "sent": False,
+                "error": self.push_problem
+                or "Phone notifications are not set up. Set NETWATCH_PUSH_URL.",
+            }
+
+        now = self.clock()
+
+        if (
+            self.last_test_push_time is not None
+            and now - self.last_test_push_time < TEST_EMAIL_INTERVAL_SECONDS
+        ):
+            return 429, {
+                "sent": False,
+                "error": "Please wait a few seconds before sending another test notification.",
+            }
+
+        self.last_test_push_time = now
+
+        try:
+            self.push_sender(self.push, *build_test_push(self.push))
+
+        except OSError as error:
+            # URLError ve HTTPError da OSError'dır. Adres günlüğe yazılmaz.
+            logger.warning(
+                "Test notification could not be sent to %s (%s)",
+                self.push.host,
+                type(error).__name__,
+            )
+            return 502, {"sent": False, "error": describe_push_error(self.push, error)}
+
+        logger.info("Test notification sent")
+
+        return 200, {"sent": True, "service": self.push.service}
 
     def fetch_new_alerts(self) -> list[dict[str, Any]]:
         """Son bakıştan bu yana eklenen, seçilen düzeydeki uyarılar."""
@@ -367,7 +446,61 @@ class AlertNotifier:
             self.pending_email.extend(alerts)
             self.send_pending_email()
 
+        if self.push is not None:
+            self.pending_push.extend(alerts)
+            self.send_pending_push()
+
         return alerts
+
+    def send_pending_push(self) -> None:
+        """Bekleyen uyarıları en fazla 30 saniyede bir telefona gönderir."""
+
+        if not self.pending_push or self.push is None:
+            return
+
+        if self.push_thread is not None and self.push_thread.is_alive():
+            return
+
+        now = self.clock()
+
+        if (
+            self.last_push_time is not None
+            and now - self.last_push_time < PUSH_INTERVAL_SECONDS
+        ):
+            return
+
+        alerts, self.pending_push = self.pending_push, []
+        self.last_push_time = now
+
+        body, headers = build_push(self.push, alerts)
+
+        self.push_thread = threading.Thread(
+            target=self.deliver_push,
+            args=(self.push, body, headers, len(alerts)),
+            name="netwatch-push",
+            daemon=True,
+        )
+        self.push_thread.start()
+
+    def deliver_push(
+        self,
+        settings: PushSettings,
+        body: bytes,
+        headers: dict[str, str],
+        count: int,
+    ) -> None:
+        try:
+            self.push_sender(settings, body, headers)
+
+        except OSError as error:
+            logger.warning(
+                "Phone notification could not be sent to %s (%s)",
+                settings.host,
+                type(error).__name__,
+            )
+            return
+
+        logger.info("Phone notification sent for %s alert(s)", count)
 
     def send_pending_email(self) -> None:
         """Bekleyen uyarıları en fazla dakikada bir e-postayla gönderir."""

@@ -176,7 +176,30 @@ test("settings: notification status is shown without secrets", () => {
 
     assert.deepEqual(
         [...page.describeNotifications({ minimum_severity: "CRITICAL", email_enabled: false })],
-        ["Alerts reported: CRITICAL", "Email: off (no server or recipient set)."]
+        [
+            "Alerts reported: CRITICAL",
+            "Email: off (no server or recipient set).",
+            "Phone: off (no notification address set)."
+        ]
+    );
+
+    // Telefon: adresin gizli yolu değil, yalnızca servis ve sunucu gösterilir.
+    const phone = page.describeNotifications({
+        minimum_severity: "CRITICAL",
+        email_enabled: false,
+        push_enabled: true,
+        push: { service: "ntfy", host: "ntfy.sh" }
+    });
+
+    assert.equal(phone[2], "Phone: on, via ntfy (ntfy.sh)");
+
+    assert.equal(
+        page.describeNotifications({
+            minimum_severity: "CRITICAL",
+            push_enabled: false,
+            push_problem: "NETWATCH_PUSH_URL must use https://."
+        })[2],
+        "Phone: off. NETWATCH_PUSH_URL must use https://."
     );
 
     const lines = page.describeNotifications({

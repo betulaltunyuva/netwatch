@@ -165,6 +165,7 @@ def create_app(
         notifier=AlertNotifier(
             minimum_severity=config.notify_severity,
             email=config.email,
+            push=config.push,
         ),
     )
 
@@ -565,6 +566,22 @@ def test_email_api() -> ResponseReturnValue:
         return jsonify({"sent": False, "error": "Notifications are off."}), 400
 
     status, result = notifier.send_test_email()
+
+    return jsonify(result), status
+
+
+@main.post("/api/notifications/test-push")
+def test_push_api() -> ResponseReturnValue:
+    """Ayarlar sayfasından telefona test bildirimi gönderir."""
+
+    require_local_json_request()
+
+    notifier = get_services().notifier
+
+    if notifier is None:
+        return jsonify({"sent": False, "error": "Notifications are off."}), 400
+
+    status, result = notifier.send_test_push()
 
     return jsonify(result), status
 

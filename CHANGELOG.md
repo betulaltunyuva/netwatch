@@ -6,6 +6,18 @@ All notable changes to NetWatch are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Phone notifications** through ntfy, Discord, Slack or any address that
+  accepts JSON (`NETWATCH_PUSH_URL`). The first alert is sent at once, later
+  ones together at most every 30 seconds. ntfy gets the alert's urgency as its
+  priority. The Settings page shows the service and server (never the full
+  address, which works like a password) and has a **Send Test Notification**
+  button that explains failures, such as a deleted webhook or a refused token.
+  `https://` is required except for a server on the local network, redirects
+  are not followed, and device names cannot mention everyone on Discord or
+  Slack. No new package is needed.
+
 ## [1.8.0] - 2026-12-25
 
 ### Added

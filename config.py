@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from notifier import DEFAULT_SEVERITY, EmailSettings, normalize_severity
+from push import PushSettings, detect_push_format
 
 # NetWatch sürümü. pyproject.toml ve CHANGELOG.md ile aynı
 # olmalıdır; tests/test_release.py bunu kontrol eder.
@@ -62,6 +63,8 @@ class NetWatchConfig:
     notify_severity: str = DEFAULT_SEVERITY
     # None ise e-posta gönderilmez (varsayılan).
     email: EmailSettings | None = None
+    # None ise telefona bildirim gönderilmez (varsayılan).
+    push: PushSettings | None = None
     # Ağa daha önce görülmemiş bir cihaz katılınca uyarı verilir.
     new_device_alerts: bool = True
 
@@ -110,8 +113,30 @@ class NetWatchConfig:
             environ.get("NETWATCH_NOTIFY_SEVERITY")
         )
         values["email"] = read_email_settings(environ)
+        values["push"] = read_push_settings(environ)
 
         return cls(**values)
+
+
+def read_push_settings(environ: Mapping[str, str]) -> PushSettings | None:
+    """
+    NETWATCH_PUSH_URL, NETWATCH_PUSH_FORMAT ve NETWATCH_PUSH_TOKEN
+    değişkenlerinden telefon bildirimi ayarlarını okur. Biçim
+    verilmezse adresten tahmin edilir (ntfy.sh, Discord, Slack).
+    """
+
+    url = environ.get("NETWATCH_PUSH_URL", "").strip()
+
+    if not url:
+        return None
+
+    push_format = environ.get("NETWATCH_PUSH_FORMAT", "").strip().lower()
+
+    return PushSettings(
+        url=url,
+        format=push_format or detect_push_format(url),
+        token=environ.get("NETWATCH_PUSH_TOKEN", "").strip() or None,
+    )
 
 
 def read_email_settings(environ: Mapping[str, str]) -> EmailSettings | None:

@@ -53,7 +53,7 @@ python -c "from scapy.all import get_if_list; print(get_if_list())"
 
 ## Notifications
 
-New alerts of the chosen severity (default: **Critical**, `NETWATCH_NOTIFY_SEVERITY` = `LOW`, `MEDIUM`, `HIGH` or `CRITICAL`) can be reported in two ways. Alerts that existed before NetWatch started are not reported.
+New alerts of the chosen severity (default: **Critical**, `NETWATCH_NOTIFY_SEVERITY` = `LOW`, `MEDIUM`, `HIGH` or `CRITICAL`) can be reported in three ways. Alerts that existed before NetWatch started are not reported.
 
 ### Desktop notifications
 
@@ -85,7 +85,38 @@ python app.py
 - **At most one email per minute.** Alerts that arrive in between are sent together in the next email (up to 50 are listed), so an attack does not fill the mailbox.
 - The connection is encrypted and the server certificate is checked. A password is never sent over an unencrypted connection: with `none` and a password, email stays off and the log says why.
 - Emails are sent in the background; a slow or unreachable server does not delay the dashboard. Failures are written to the log without the password or the server's full reply.
-- **Privacy:** email is the only feature that sends data off the computer. The email contains the alert type, time, message and IP addresses, and is handled by your email provider.
+- **Privacy:** email and phone notifications are the only features that send data off the computer. The email contains the alert type, time, message and IP addresses, and is handled by your email provider.
+
+### Phone notifications
+
+NetWatch can send alerts to your phone through [ntfy](https://ntfy.sh/) (free, no account needed), a Discord channel, a Slack channel, or any web address that accepts JSON. No extra package is installed; Python's own HTTP client is used.
+
+**With ntfy:**
+
+1. Install the ntfy app on the phone and subscribe to a topic. Anyone who knows the topic name can read it, so choose a long random name, for example `netwatch-k3y9f2a7c41d`.
+2. Set the address and start NetWatch:
+
+```powershell
+$env:NETWATCH_PUSH_URL = "https://ntfy.sh/netwatch-k3y9f2a7c41d"
+.\start.cmd
+```
+
+3. On the Settings page, click **Send Test Notification**. The phone should show it within seconds.
+
+**With Discord or Slack**, create an *incoming webhook* for a channel and use its address as `NETWATCH_PUSH_URL`; the service is recognized from the address.
+
+| Variable | Default | Description |
+|---|---|---|
+| `NETWATCH_PUSH_URL` | not set | Notification address (ntfy topic, Discord or Slack webhook, or your own server) |
+| `NETWATCH_PUSH_FORMAT` | from the address | `ntfy`, `discord`, `slack` or `json`; needed for your own ntfy server (otherwise `json` is used) |
+| `NETWATCH_PUSH_TOKEN` | not set | Access token for a protected ntfy topic, sent as `Authorization: Bearer` |
+
+- **The first alert is sent at once**, later ones at most every 30 seconds, together in one notification (up to 10 are listed), so an attack does not make the phone ring constantly.
+- ntfy gets the alert's urgency as its priority: Critical alerts use the highest priority, which makes the phone sound even in some quiet modes.
+- **The address is treated as a secret**, since Discord and Slack addresses and ntfy topics work like passwords. The Settings page and the log show only the service and server name. `https://` is required, except for a server on your local network such as your own ntfy server.
+- **Redirects are not followed**, so the alert text is sent only to the address you set.
+- **Device names cannot be used to notify everyone.** Alert messages contain names that devices announce themselves; a device named `@everyone` does not mention anyone on Discord, and Slack's `<!channel>` is shown as text.
+- **Privacy:** the notification contains the alert type, message and IP addresses and passes through the service you chose (ntfy.sh, Discord or Slack). Run your own ntfy server to keep it on your network.
 
 ## Health Check
 

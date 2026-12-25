@@ -324,13 +324,27 @@ function describeNotifications(data) {
         lines.push("Email: off (no server or recipient set).");
     }
 
+    if (data.push_enabled && data.push) {
+        lines.push("Phone: on, via " + data.push.service + " (" + data.push.host + ")");
+    } else if (data.push_problem) {
+        lines.push("Phone: off. " + data.push_problem);
+    } else {
+        lines.push("Phone: off (no notification address set).");
+    }
+
     return lines;
 }
 
 
 function showTestEmailMessage(text, kind) {
 
-    const message = document.getElementById("test-email-message");
+    showStatus("test-email-message", text, kind);
+}
+
+
+function showStatus(id, text, kind) {
+
+    const message = document.getElementById(id);
 
     message.textContent = text;
     message.className = "settings-message" + (kind ? " is-" + kind : "");
@@ -352,6 +366,7 @@ async function loadNotifications() {
         }));
 
         button.disabled = !data.email_enabled;
+        document.getElementById("test-push-button").disabled = !data.push_enabled;
 
     } catch (error) {
         list.replaceChildren();
@@ -397,8 +412,48 @@ async function sendTestEmail() {
 }
 
 
+async function sendTestPush() {
+
+    const button = document.getElementById("test-push-button");
+
+    button.disabled = true;
+    showStatus("test-push-message", "Sending test notification...", "");
+
+    try {
+        const response = await fetch("/api/notifications/test-push", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: "{}"
+        });
+
+        const result = await response.json();
+
+        if (result.sent) {
+            showStatus(
+                "test-push-message",
+                "Test notification sent via " + result.service + ". Check your phone.",
+                "success"
+            );
+        } else {
+            showStatus("test-push-message", result.error || "The test notification failed.", "error");
+        }
+
+    } catch (error) {
+        showStatus("test-push-message", "The test notification could not be sent.", "error");
+        console.error(error);
+
+    } finally {
+        button.disabled = false;
+    }
+}
+
+
 document
     .getElementById("test-email-button")
     .addEventListener("click", sendTestEmail);
+
+document
+    .getElementById("test-push-button")
+    .addEventListener("click", sendTestPush);
 
 loadNotifications();

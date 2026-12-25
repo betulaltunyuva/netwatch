@@ -177,10 +177,30 @@
 
             </div>
 
+            <div class="form-actions">
+
+                <button
+                    type="button"
+                    id="test-push-button"
+                    class="secondary-button"
+                    disabled
+                >
+                    Send Test Notification
+                </button>
+
+                <span
+                    id="test-push-message"
+                    class="settings-message"
+                    role="status"
+                ></span>
+
+            </div>
+
             <p class="setting-meta">
-                Email is set up with NETWATCH_SMTP_* environment variables;
-                see docs/configuration.md. Desktop notifications are turned
-                on from the Live Dashboard.
+                Email is set up with NETWATCH_SMTP_* and phone notifications
+                with NETWATCH_PUSH_URL environment variables; see
+                docs/configuration.md. Desktop notifications are turned on
+                from the Live Dashboard.
             </p>
 
         </div>
