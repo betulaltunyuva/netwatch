@@ -6,6 +6,8 @@ All notable changes to NetWatch are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-25
+
 ### Added
 
 - **Slow scan detection**: scans too slow for the port scan and network sweep
@@ -16,7 +18,6 @@ All notable changes to NetWatch are listed here. The format follows
   like a sweep. A scan that keeps going raises one alert per 30 ports or
   addresses. The four limits are on the Settings page. The evaluation now
   detects 14 of 14 attacks (was 12), with the same single false alarm.
-
 - **New device alerts** (`NEW_DEVICE`): NetWatch reports a device that joins
   the network with a MAC address it has never seen, with its manufacturer
   and, if it announced one, its name. Devices are recognized by MAC address,
@@ -273,7 +274,8 @@ Development before versioning, by date:
 - **2026-03-27** — First version: live packet capture with Scapy and a
   real-time dashboard.
 
-[Unreleased]: https://github.com/betulaltunyuva/Netwatch/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/betulaltunyuva/Netwatch/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/betulaltunyuva/Netwatch/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/betulaltunyuva/Netwatch/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/betulaltunyuva/Netwatch/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/betulaltunyuva/Netwatch/compare/v1.4.0...v1.5.0
