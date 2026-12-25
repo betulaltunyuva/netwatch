@@ -6,6 +6,8 @@ All notable changes to NetWatch are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-25
+
 ### Added
 
 - **Phone notifications** through ntfy, Discord, Slack or any address that
@@ -286,7 +288,8 @@ Development before versioning, by date:
 - **2026-03-27** — First version: live packet capture with Scapy and a
   real-time dashboard.
 
-[Unreleased]: https://github.com/betulaltunyuva/Netwatch/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/betulaltunyuva/Netwatch/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/betulaltunyuva/Netwatch/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/betulaltunyuva/Netwatch/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/betulaltunyuva/Netwatch/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/betulaltunyuva/Netwatch/compare/v1.5.0...v1.6.0

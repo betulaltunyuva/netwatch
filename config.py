@@ -10,7 +10,7 @@ from push import PushSettings, detect_push_format
 
 # NetWatch sürümü. pyproject.toml ve CHANGELOG.md ile aynı
 # olmalıdır; tests/test_release.py bunu kontrol eder.
-__version__ = "1.8.0"
+__version__ = "1.9.0"
 
 BASE_DIR = Path(__file__).resolve().parent
 
