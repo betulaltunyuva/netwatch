@@ -24,7 +24,7 @@
 
 <br>
 
-<img src="images/dashboard.png" width="820" alt="NetWatch Live Dashboard with packet counters, live data badge, a port scan alert and top source IPs">
+<img src="images/dashboard.png" width="820" alt="NetWatch Live Dashboard with packet counters, live data badge, a port scan alert, the desktop notification button and top source IPs">
 
 <sub>The Live Dashboard updates every second. All screenshots use demo data: the devices, domains, alerts and traffic shown are fictional.</sub>
 
@@ -37,7 +37,7 @@
 <td align="center" width="20%"><h2>12 / 14</h2>attacks detected<br><sub>in labeled scenarios</sub></td>
 <td align="center" width="20%"><h2>8</h2>detection rules<br><sub>7 rules + 1 that learns each device</sub></td>
 <td align="center" width="20%"><h2>3</h2>domain sources<br><sub>DNS · TLS SNI · HTTP</sub></td>
-<td align="center" width="20%"><h2>229</h2>automated tests<br><sub>Python and JavaScript, ~90% coverage</sub></td>
+<td align="center" width="20%"><h2>232</h2>automated tests<br><sub>Python and JavaScript, ~90% coverage</sub></td>
 <td align="center" width="20%"><h2>0</h2>cloud services<br><sub>data stays local; email alerts are optional</sub></td>
 </tr>
 </table>
@@ -73,7 +73,9 @@ cd Netwatch
 
 `start.cmd` (which can also be double-clicked) runs [`start.ps1`](start.ps1): it creates the virtual environment on the first run, installs the packages only when `requirements.txt` changes, checks Npcap, starts NetWatch and opens the browser. `.\start.cmd -Elevate` starts it with administrator rights, `-Port 5050` picks another port, `-NoBrowser` keeps the browser closed.
 
-On Linux or macOS, or to do it by hand:
+On Linux or macOS, `./start.sh` does the same (`./start.sh --sudo` for live capture, which needs root there; `--port`, `--no-browser` and `--check` work as above).
+
+To do it by hand:
 
 ```bash
 python -m venv venv
@@ -132,7 +134,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 ### 🧪 Built to last
 - **Separate capture process** that is restarted if it crashes
 - **Versioned database migrations** with a backup before every upgrade
-- **229 tests** (Python and JavaScript), about 90% coverage, and type checking with mypy
+- **232 tests** (Python and JavaScript), about 90% coverage, and type checking with mypy
 - **Measured performance:** 3,000 to 7,000 packets/s processing on a laptop, every page under 0.6 s with a million stored packets
 - **CI on every push:** formatting, lint, types, tests, coverage and a weekly dependency vulnerability scan
 - **Local-only by design:** Host checks, CSRF protection and a strict Content-Security-Policy
@@ -156,15 +158,15 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
   </tr>
   <tr>
     <td width="50%"><img src="images/alerts.png" width="410" alt="Alerts page with severity, type, status and text filters, summary cards and an alert history table including a UDP scan, with Mark as Seen buttons"></td>
-    <td width="50%"><img src="images/settings.png" width="410" alt="Settings page with detection threshold fields including the network sweep thresholds, allowed ranges, a trusted device, the automatic cleanup period and Save and Reset buttons"></td>
+    <td width="50%"><img src="images/settings.png" width="410" alt="Settings page with detection threshold fields and allowed ranges, trusted devices limited to some rules, the automatic cleanup period, Save and Reset buttons, and the Notifications box with the email settings and the Send Test Email button"></td>
   </tr>
   <tr>
     <td align="center"><b>🔔 Alerts</b> — alert history with filters and seen status</td>
-    <td align="center"><b>⚙️ Settings</b> — thresholds, trusted devices and data retention, applied instantly</td>
+    <td align="center"><b>⚙️ Settings</b> — thresholds, trusted devices per rule, data retention and a test email</td>
   </tr>
   <tr>
     <td width="50%"><img src="images/history.png" width="410" alt="Traffic History with protocol totals, transferred data and a per-minute traffic chart"></td>
-    <td width="50%"><img src="images/exports.png" width="410" alt="Data Export page with record counts, database size and packet CSV, alert CSV and PCAP download cards"></td>
+    <td width="50%"><img src="images/exports.png" width="410" alt="Data Export page with record counts, database size and packet CSV, alert CSV and domain activity CSV download cards"></td>
   </tr>
   <tr>
     <td align="center"><b>🕒 Traffic History</b> — per-minute traffic chart and protocol totals</td>
@@ -353,6 +355,7 @@ Netwatch/
 ├── tests/                  # Python tests, old database schemas, js/ page script tests
 ├── docs/                   # Detailed documentation
 ├── start.ps1  start.cmd    # One-command setup and start on Windows
+├── start.sh                # The same on Linux and macOS
 └── pyproject.toml          # Version, dependencies, Ruff, mypy, coverage
 ```
 
@@ -363,7 +366,7 @@ The full file tree is in [docs/architecture.md](docs/architecture.md#project-str
 ## 🚀 Installation
 
 > [!TIP]
-> On Windows, `.\start.cmd` does steps 2 to 6 for you (see [Quick Start](#-quick-start)). The steps below are the manual way and also work on Linux and macOS.
+> `.\start.cmd` on Windows and `./start.sh` on Linux or macOS do steps 2 to 6 for you (see [Quick Start](#-quick-start)). The steps below are the manual way.
 
 ### 1. Clone the Repository
 
@@ -470,7 +473,7 @@ More: [all variables and the health check](docs/configuration.md)
 
 ```bash
 pip install -r requirements-dev.txt
-python -m unittest discover -s tests -v    # 211 Python tests
+python -m unittest discover -s tests -v    # 214 Python tests
 node --test tests/js/*.test.js             # 18 JavaScript tests (Node.js, no npm packages)
 ruff format --check . && ruff check .      # formatting and lint
 mypy                                       # type check

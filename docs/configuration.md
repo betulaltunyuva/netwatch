@@ -110,6 +110,10 @@ Scripts and monitoring tools can check it, for example:
 
 The `capture` section also reports skipped packets, pending and dropped database records, and the last capture, detector, device, and database errors. Warnings (status `degraded`) include sample data mode, write errors, dropped records, and capture process restarts.
 
+## Linux and macOS Packet Capture
+
+Live capture needs root rights on Linux and macOS. `./start.sh --sudo` sets everything up as your user and starts only NetWatch itself with `sudo -E`, so NETWATCH_* variables keep working. Without it, NetWatch starts with sample data.
+
 ## Windows Packet Capture
 
 Live network capture may require:

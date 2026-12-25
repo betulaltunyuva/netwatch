@@ -6,6 +6,23 @@ All notable changes to NetWatch are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **`start.sh` for Linux and macOS**, the counterpart of `start.ps1`: it sets
+  up the virtual environment, installs the packages only when
+  `requirements.txt` changes, stops if the port is taken, starts NetWatch and
+  opens the dashboard. `--sudo` starts NetWatch with root rights for live
+  capture and keeps the NETWATCH_* variables; `--port`, `--no-browser` and
+  `--check` work as on Windows. A new Ubuntu CI job runs it on a clean
+  machine. Both scripts share the same record of installed packages.
+
+### Changed
+
+- README screenshots of the Live Dashboard, Settings and Data Export pages
+  show the desktop notification button, the Notifications box, trusted
+  devices limited to some rules and the domain activity CSV. They use made-up
+  demo data.
+
 ## [1.6.0] - 2026-12-24
 
 ### Added

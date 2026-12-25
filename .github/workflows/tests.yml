@@ -134,3 +134,35 @@ jobs:
           if (-not $ready) { Write-Output "NetWatch did not answer on port 5080."; exit 1 }
 
           if ((Test-Path data) -or (Test-Path logs)) { Write-Output "The start script wrote to the project folder."; exit 1 }
+
+  # start.sh temiz bir Ubuntu makinesinde denenir.
+  start-script-linux:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Set up with the start script
+        run: ./start.sh --check
+
+      - name: Reuse the environment on the second run
+        run: ./start.sh --check | grep "Packages are up to date"
+
+      - name: Start NetWatch with the start script
+        env:
+          NETWATCH_DATA_DIR: ${{ runner.temp }}/netwatch-data
+          NETWATCH_LOG_DIR: ${{ runner.temp }}/netwatch-logs
+        run: |
+          ./start.sh --port 5080 --no-browser &
+          ready=0
+          for attempt in $(seq 1 60); do
+            if curl -s -o /dev/null http://127.0.0.1:5080/api/health; then ready=1; break; fi
+            sleep 1
+          done
+          pkill -f "app.py" || true
+          if [ "$ready" != "1" ]; then echo "NetWatch did not answer on port 5080."; exit 1; fi
+          if [ -e data ] || [ -e logs ]; then echo "The start script wrote to the project folder."; exit 1; fi

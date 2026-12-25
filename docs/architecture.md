@@ -109,6 +109,7 @@ Netwatch/
 ├── requirements-dev.txt       # Development tools (Ruff, mypy, coverage, pip-audit)
 ├── start.ps1                  # One-command setup and start on Windows
 ├── start.cmd                  # Runs start.ps1; can be double-clicked
+├── start.sh                   # One-command setup and start on Linux and macOS
 ├── CHANGELOG.md
 ├── README.md
 │
