@@ -19,7 +19,7 @@ python -m unittest discover -s tests -v
 Expected result:
 
 ```text
-Ran 214 tests
+Ran 225 tests
 
 OK
 ```
@@ -92,6 +92,7 @@ Coverage includes the code that runs in the capture child process (`concurrency 
 | Release | The version is the same in the code, `pyproject.toml`, and the changelog; pinned requirements match the project dependencies; CI installs tools from the requirements files |
 | Settings | Saving, range validation, applying to the running detector, keeping values after restart, reset to environment or defaults, trusted device validation and storage |
 | Hardening | CSV formula injection, PCAP export without files in the project folder, batch device writes outside the capture thread, pending record limit |
+| New devices | Recognized by MAC address (an IP change is not new, a new MAC on an old IP is), quiet for the first 30 minutes, IPv4 and IPv6 of one device reported once, private MAC addresses with Low severity, name from the same batch, no alert if the device could not be saved, can be turned off |
 | Device identification | Manufacturer lookup, private MAC detection, DHCP and mDNS hostnames, device names on the Devices page, this computer, local IPv6 addresses joined to the device with the same MAC address |
 
 </details>

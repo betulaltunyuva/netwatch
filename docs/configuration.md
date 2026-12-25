@@ -16,6 +16,7 @@ NetWatch is configured with environment variables:
 | `NETWATCH_PASSWORD` | Not set | If set, pages, the API and live updates ask for this password first (see [Password](#password)) |
 | `NETWATCH_SECRET_KEY` | Random per run | Fixed Flask secret key; with a password, set it to stay signed in after a restart |
 | `NETWATCH_DEBUG` | `0` | Set to `1` to enable Flask debug mode |
+| `NETWATCH_NEW_DEVICE_ALERTS` | `1` | Set to `0` to turn off alerts for devices joining the network for the first time |
 | `NETWATCH_CAPTURE_PROCESS` | `1` | Set to `0` to capture packets inside the web server process instead of a separate process |
 | `NETWATCH_<SETTING>` | See [Custom Thresholds](detection.md#custom-thresholds) | Detection thresholds |
 

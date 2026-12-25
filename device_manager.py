@@ -1,5 +1,5 @@
 from collections.abc import Iterable
-from datetime import datetime
+from datetime import datetime, timedelta
 from ipaddress import ip_address, ip_network
 from typing import Any
 
@@ -178,6 +178,114 @@ def save_devices(devices: Iterable[dict[str, Any]]) -> int:
         )
 
     return len(rows)
+
+
+# Cihaz listesi bu kadar dakikadır tutulmuyorsa yeni cihaz
+# uyarısı verilmez: ilk çalıştırmada ağdaki bütün cihazlar
+# "yeni" görünür ve bir uyarı yığını oluşur.
+NEW_DEVICE_LEARNING_MINUTES = 30
+
+
+def find_new_devices(
+    devices: Iterable[dict[str, Any]],
+    learning_minutes: int = NEW_DEVICE_LEARNING_MINUTES,
+    now: datetime | None = None,
+) -> list[dict[str, Any]]:
+    """
+    Daha önce hiç görülmemiş MAC adresli cihazları döndürür.
+    save_devices'tan önce çağrılır.
+
+    Cihaz MAC adresiyle tanınır: IP adresi değişen (DHCP)
+    cihaz yeni sayılmaz, eski bir cihazın IP adresini alan
+    başka bir cihaz yeni sayılır. MAC adresi bilinmeyen
+    kayıtlar atlanır. Aynı cihazın IPv4 ve IPv6 adresleri
+    tek cihazdır.
+    """
+
+    candidates: dict[str, dict[str, Any]] = {}
+
+    for device in devices:
+        mac_address = normalize_mac_address(device.get("mac_address"))
+
+        if mac_address is None or not is_local_ip(device.get("ip_address")):
+            continue
+
+        # Aynı toplu kayıtta önce gelen adres (genellikle IPv4) kullanılır.
+        candidates.setdefault(mac_address, device)
+
+    if not candidates:
+        return []
+
+    now = now or datetime.now()
+    learned_since = (now - timedelta(minutes=learning_minutes)).strftime(
+        "%Y-%m-%d %H:%M:%S"
+    )
+
+    with get_connection() as connection:
+        oldest = connection.execute("SELECT MIN(first_seen) FROM devices").fetchone()[0]
+
+        if oldest is None or oldest > learned_since:
+            return []
+
+        placeholders = ",".join("?" * len(candidates))
+        known = {
+            row[0]
+            for row in connection.execute(
+                f"SELECT DISTINCT mac_address FROM devices "
+                f"WHERE mac_address IN ({placeholders})",
+                list(candidates),
+            )
+        }
+
+    return [
+        {
+            "ip_address": normalize_ip(device.get("ip_address")),
+            "mac_address": mac_address,
+            "seen_at": normalize_seen_time(device.get("seen_at")),
+        }
+        for mac_address, device in candidates.items()
+        if mac_address not in known
+    ]
+
+
+def create_new_device_alert(
+    device: dict[str, Any], hostname: str | None = None
+) -> dict[str, Any]:
+    """
+    Yeni cihaz için uyarı oluşturur. Gizli (rastgele) MAC
+    adresli cihazlar düşük önemle bildirilir: telefonlar bu
+    adresi zaman zaman değiştirir ve tekrar "yeni" görünebilir.
+    """
+
+    mac_address = device["mac_address"]
+    details = [mac_address]
+    vendor = describe_vendor(mac_address)
+
+    if hostname:
+        details.insert(0, hostname)
+
+    if vendor:
+        details.append(vendor)
+
+    private = is_randomized_mac(mac_address)
+    message = (
+        f"New device on the network: {device['ip_address']} "
+        f"({', '.join(details)}). It has not been seen on this network before."
+    )
+
+    if private:
+        message += (
+            " It uses a private MAC address, so it may be a known phone or "
+            "laptop that changed its address."
+        )
+
+    return {
+        "alert_type": "NEW_DEVICE",
+        "severity": "LOW" if private else "MEDIUM",
+        "message": message,
+        "source_ip": device["ip_address"],
+        "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    }
 
 
 def save_device_hostnames(hostnames: Iterable[dict[str, Any]]) -> int:

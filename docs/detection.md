@@ -13,10 +13,23 @@ NetWatch uses lightweight rule-based threat detection, plus one rule that learns
 | High DNS Traffic | 100 DNS packets within 10 seconds | Medium |
 | Network Sweep | 20 different local devices probed by one source within 15 seconds (ARP requests, pings, TCP SYN, or UDP to service ports) | High |
 | ARP Spoofing | The same IP address is announced with a different MAC address within 5 minutes | High |
+| New Device | A device with a MAC address never seen on the network joins, after the device list has existed for 30 minutes | Medium (Low for private MAC addresses) |
 | Unusual Traffic | After learning a device for 60 active minutes: it sends 5 times its usual amount and at least 1,000 packets in a minute, and fewer than a quarter of them are answered | Medium |
 | Alert Cooldown | Prevents the same alert from repeating for 30 seconds | — |
 
 Both IPv4 and IPv6 traffic is analyzed (ICMPv6 is counted as ICMP). The scan rules count ports per target device, so a program that connects to many different servers (a browser, a torrent client) is not a scan. The UDP rule counts only well-known service ports, so DNS replies and other answers sent to random high ports do not trigger it. A port scan looks at many ports of one device; a network sweep looks at many devices, usually on one or a few ports, the way `nmap -sn`, `fping`, or a worm looking for open SMB shares does. Only probes count (replies do not), and only local addresses (`10.x`, `172.16–31.x`, `192.168.x`, link-local, and IPv6 unique local addresses), so a browser connecting to many websites is not a sweep. ARP address-conflict probes and announcements are ignored. Longer gaps between MAC changes are treated as normal DHCP address reassignment, not ARP spoofing. Rules use each packet's capture time, so a burst that is processed late is still judged by when it happened.
+
+## New Device
+
+NetWatch reports a device that joins the network with a MAC address it has never seen ([`device_manager.py`](../device_manager.py)):
+
+- **Recognized by MAC address.** A phone that gets a new IP address from the router is not new. Another device that gets an old IP address is new; it is one of the cases a DHCP-based device list gets wrong. A device's IPv4 and IPv6 addresses count as one device.
+- **No alerts on the first run.** Every device is new when NetWatch starts with an empty device list, so the rule waits until the list has existed for 30 minutes.
+- **Private MAC addresses** (used by current phones and laptops for privacy) are reported with Low severity: some devices change them now and then, so a known phone can look new again.
+- **Name and manufacturer.** The alert includes the manufacturer from the MAC address and, if the device announced one at the same time, its name (DHCP or mDNS).
+- **Reported once.** The device is saved together with the alert, so the next packets from it raise nothing. A device removed by automatic cleanup (inactive for the whole retention period) is new again when it returns.
+
+The default notification level is Critical, so new devices appear on the dashboard and the Alerts page but do not send an email. Set `NETWATCH_NOTIFY_SEVERITY=MEDIUM` to be notified of them too, or `NETWATCH_NEW_DEVICE_ALERTS=0` to turn the rule off.
 
 ## Unusual Traffic (Learned per Device)
 

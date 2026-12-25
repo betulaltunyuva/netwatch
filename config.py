@@ -62,6 +62,8 @@ class NetWatchConfig:
     notify_severity: str = DEFAULT_SEVERITY
     # None ise e-posta gönderilmez (varsayılan).
     email: EmailSettings | None = None
+    # Ağa daha önce görülmemiş bir cihaz katılınca uyarı verilir.
+    new_device_alerts: bool = True
 
     @property
     def database_path(self) -> Path:
@@ -91,6 +93,7 @@ class NetWatchConfig:
             "debug": environ.get("NETWATCH_DEBUG", "0") == "1",
             "interface": environ.get("NETWATCH_INTERFACE", "").strip() or None,
             "capture_process": environ.get("NETWATCH_CAPTURE_PROCESS", "1") != "0",
+            "new_device_alerts": environ.get("NETWATCH_NEW_DEVICE_ALERTS", "1") != "0",
         }
 
         password = environ.get("NETWATCH_PASSWORD", "")

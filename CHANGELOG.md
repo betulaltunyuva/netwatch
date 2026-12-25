@@ -6,6 +6,17 @@ All notable changes to NetWatch are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **New device alerts** (`NEW_DEVICE`): NetWatch reports a device that joins
+  the network with a MAC address it has never seen, with its manufacturer
+  and, if it announced one, its name. Devices are recognized by MAC address,
+  so an IP address change is not reported, but another device taking an old
+  IP address is. The rule waits until the device list has existed for 30
+  minutes, so the first run does not report every device. Private MAC
+  addresses are reported with Low severity, others with Medium.
+  `NETWATCH_NEW_DEVICE_ALERTS=0` turns it off.
+
 ## [1.7.0] - 2026-12-25
 
 ### Added

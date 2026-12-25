@@ -262,6 +262,7 @@ class PacketProcessingTests(unittest.TestCase):
         # gerçek data/netwatch.db dosyasına yazmamalıdır.
         with (
             patch("sniffer.save_devices", return_value=1),
+            patch("sniffer.find_new_devices", return_value=[]),
             patch("sniffer.save_packets"),
             patch("sniffer.save_alerts"),
             patch("sniffer.save_domain_visits") as save_domain_visits,

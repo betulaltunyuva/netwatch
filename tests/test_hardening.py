@@ -114,7 +114,10 @@ class CaptureThreadTests(unittest.TestCase):
 
             save_devices_mock.assert_not_called()
 
-            with patch("sniffer.save_packets"):
+            with (
+                patch("sniffer.save_packets"),
+                patch("sniffer.find_new_devices", return_value=[]),
+            ):
                 monitor.flush_database(force=True)
 
         save_devices_mock.assert_called_once()

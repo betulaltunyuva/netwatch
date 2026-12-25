@@ -35,9 +35,9 @@
 <table align="center">
 <tr>
 <td align="center" width="20%"><h2>12 / 14</h2>attacks detected<br><sub>in labeled scenarios</sub></td>
-<td align="center" width="20%"><h2>8</h2>detection rules<br><sub>7 rules + 1 that learns each device</sub></td>
+<td align="center" width="20%"><h2>9</h2>detection rules<br><sub>including one that learns each device and one for new devices</sub></td>
 <td align="center" width="20%"><h2>3</h2>domain sources<br><sub>DNS · TLS SNI · HTTP</sub></td>
-<td align="center" width="20%"><h2>232</h2>automated tests<br><sub>Python and JavaScript, ~90% coverage</sub></td>
+<td align="center" width="20%"><h2>243</h2>automated tests<br><sub>Python and JavaScript, ~90% coverage</sub></td>
 <td align="center" width="20%"><h2>0</h2>cloud services<br><sub>data stays local; email alerts are optional</sub></td>
 </tr>
 </table>
@@ -53,7 +53,7 @@
 
 Most people have no idea what is happening on their own network: which devices are connected, where they talk to, and whether something is scanning them right now. Professional tools such as Wireshark show every byte but explain little, and full IDS platforms are heavy to set up.
 
-**NetWatch sits in between.** It captures the IPv4, IPv6 and ARP packets your computer can see, names the devices behind them, shows which domains they connect to, and checks the traffic against measured detection rules. It also learns how much traffic each device usually sends and warns when one suddenly behaves very differently. Everything appears on a live web dashboard, and every record is stored locally in SQLite.
+**NetWatch sits in between.** It captures the IPv4, IPv6 and ARP packets your computer can see, names the devices behind them, shows which domains they connect to, and checks the traffic against measured detection rules. It also learns how much traffic each device usually sends and warns when one suddenly behaves very differently, or when a device it has never seen joins the network. Everything appears on a live web dashboard, and every record is stored locally in SQLite.
 
 If live capture cannot start (for example, without administrator rights), NetWatch says so and switches to sample data, so every page can still be explored.
 
@@ -111,6 +111,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 - **ICMP floods** (replies and errors are not counted)
 - **High DNS traffic**, a sign of tunneling or malware
 - **ARP spoofing** of the router or other devices
+- **New devices** joining the network, recognized by MAC address
 - **Unusual traffic:** learns how much each device usually sends and catches, for example, a camera that joins a botnet
 - **Measured accuracy** with labeled attack and normal scenarios, and replay of your own PCAP files
 
@@ -134,7 +135,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 ### 🧪 Built to last
 - **Separate capture process** that is restarted if it crashes
 - **Versioned database migrations** with a backup before every upgrade
-- **232 tests** (Python and JavaScript), about 90% coverage, and type checking with mypy
+- **243 tests** (Python and JavaScript), about 90% coverage, and type checking with mypy
 - **Measured performance:** 3,000 to 7,000 packets/s processing on a laptop, every page under 0.6 s with a million stored packets
 - **CI on every push:** formatting, lint, types, tests, coverage and a weekly dependency vulnerability scan
 - **Local-only by design:** Host checks, CSRF protection and a strict Content-Security-Policy
@@ -283,10 +284,11 @@ Packet, alert, and domain tables are indexed by time and address. The schema ver
 | High DNS Traffic | 100 DNS packets within 10 seconds | Medium |
 | Network Sweep | 20 different local devices probed by one source within 15 seconds (ARP, ping, TCP SYN, or UDP) | High |
 | ARP Spoofing | The same IP address is announced with a different MAC address within 5 minutes | High |
+| New Device | A device with a MAC address never seen on the network joins, after the device list has existed for 30 minutes | Medium (Low for private MAC addresses) |
 | Unusual Traffic | After learning a device for 60 active minutes: it sends 5 times its usual amount and at least 1,000 packets in a minute, and fewer than a quarter of them are answered | Medium |
 | Alert Cooldown | Prevents the same alert from repeating for 30 seconds | — |
 
-The first seven rules use fixed limits. **Unusual Traffic** learns each local device instead: a camera that usually sends 10 packets a minute is unusual at 1,000, a laptop is not. The reply condition separates downloads and backups (two-way traffic) from floods (one-way). Both IPv4 and IPv6 traffic is analyzed. Busy devices such as a Pi-hole can be marked as **Trusted Devices** for only the rules they need (for example `192.168.1.2 dns`), and every threshold can be changed on the **Settings** page without restarting. See [Detection Rules](docs/detection.md) for how each rule avoids common false alarms.
+The scan, flood, DNS and ARP rules use fixed limits. **New Device** answers the question "who just joined my network?": devices are recognized by MAC address, so a device whose IP address changes is not new. It stays quiet during the first 30 minutes, when every device is new to NetWatch. **Unusual Traffic** learns each local device instead: a camera that usually sends 10 packets a minute is unusual at 1,000, a laptop is not. The reply condition separates downloads and backups (two-way traffic) from floods (one-way). Both IPv4 and IPv6 traffic is analyzed. Busy devices such as a Pi-hole can be marked as **Trusted Devices** for only the rules they need (for example `192.168.1.2 dns`), and every threshold can be changed on the **Settings** page without restarting. See [Detection Rules](docs/detection.md) for how each rule avoids common false alarms.
 
 ---
 
@@ -473,7 +475,7 @@ More: [all variables and the health check](docs/configuration.md)
 
 ```bash
 pip install -r requirements-dev.txt
-python -m unittest discover -s tests -v    # 214 Python tests
+python -m unittest discover -s tests -v    # 225 Python tests
 node --test tests/js/*.test.js             # 18 JavaScript tests (Node.js, no npm packages)
 ruff format --check . && ruff check .      # formatting and lint
 mypy                                       # type check

@@ -105,7 +105,9 @@ def create_live_monitor(config: NetWatchConfig) -> NetworkMonitor:
 
     from sniffer import NetworkMonitor
 
-    return NetworkMonitor(interface=config.interface)
+    return NetworkMonitor(
+        interface=config.interface, new_device_alerts=config.new_device_alerts
+    )
 
 
 class ForwardToLogger(logging.Handler):

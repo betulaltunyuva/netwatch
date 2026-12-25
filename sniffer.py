@@ -13,7 +13,13 @@ from database import (
 )
 from detector import Alert, ThreatDetector, parse_trusted_devices
 from device_identity import extract_hostnames
-from device_manager import is_local_ip, save_device_hostnames, save_devices
+from device_manager import (
+    create_new_device_alert,
+    find_new_devices,
+    is_local_ip,
+    save_device_hostnames,
+    save_devices,
+)
 from domain_extractor import DomainExtractor
 from domain_manager import get_period_start, save_domain_visits
 from logger import get_logger
@@ -71,9 +77,15 @@ class NetworkMonitor:
     CAPTURE_STARTUP_CHECK = 1
 
     def __init__(
-        self, interface: str | None = None, detector: ThreatDetector | None = None
+        self,
+        interface: str | None = None,
+        detector: ThreatDetector | None = None,
+        new_device_alerts: bool = True,
     ) -> None:
         self.lock = Lock()
+
+        # Ağa daha önce görülmemiş bir cihaz katılınca uyarı verilir.
+        self.new_device_alerts = new_device_alerts
 
         # Dinlenecek ağ arayüzü. Boş bırakılırsa
         # Scapy varsayılan arayüzü kullanır.
@@ -765,8 +777,31 @@ class NetworkMonitor:
         # cihazın ilk paketleri de paket sayısına eklenir.
         if devices_to_save:
             try:
+                new_devices = (
+                    find_new_devices(devices_to_save) if self.new_device_alerts else []
+                )
+
                 save_devices(devices_to_save)
                 self.device_error = None
+
+                # Uyarı yalnızca cihaz kaydedildikten sonra oluşturulur;
+                # böylece aynı cihaz için ikinci kez uyarı verilmez.
+                if new_devices:
+                    hostnames = {
+                        item["ip_address"]: item["hostname"]
+                        for item in hostnames_to_save
+                    }
+                    new_device_alerts = [
+                        create_new_device_alert(
+                            device, hostnames.get(device["ip_address"])
+                        )
+                        for device in new_devices
+                    ]
+                    alerts_to_save = alerts_to_save + new_device_alerts
+
+                    with self.lock:
+                        for alert in new_device_alerts:
+                            self.security_alerts.appendleft(alert)
 
             except Exception as error:
                 self.device_error = str(error)
