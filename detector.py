@@ -174,6 +174,17 @@ class ThreatDetector:
     SWEEP_WINDOW = 15
     SWEEP_HOST_LIMIT = 20
 
+    # Yavaş taramalar (ör. nmap -T1, --scan-delay): kısa
+    # pencereye sığmayan taramalar için uzun pencereli ikinci
+    # kontrol. Yavaş ağ taramasında yalnızca cevap vermeyen
+    # adresler sayılır; modemin cihazları düzenli olarak ARP
+    # ile yoklaması bu yüzden tarama sayılmaz (cihazlar cevap
+    # verir), boş adresleri deneyen tarama ise sayılır.
+    SLOW_SCAN_WINDOW = 900
+    SLOW_SCAN_PORT_LIMIT = 30
+    SLOW_SWEEP_WINDOW = 600
+    SLOW_SWEEP_HOST_LIMIT = 30
+
     # Olağandışı trafik (öğrenen tespit, baseline.py): her yerel
     # cihazın dakikalık paket sayısı öğrenilir. Öğrenme süresi
     # dolunca bir dakikadaki paket sayısı hem alışılmışın
@@ -212,6 +223,10 @@ class ThreatDetector:
         "UDP_SCAN_PORT_LIMIT",
         "SWEEP_WINDOW",
         "SWEEP_HOST_LIMIT",
+        "SLOW_SCAN_WINDOW",
+        "SLOW_SCAN_PORT_LIMIT",
+        "SLOW_SWEEP_WINDOW",
+        "SLOW_SWEEP_HOST_LIMIT",
         "ANOMALY_LEARNING_MINUTES",
         "ANOMALY_MULTIPLIER",
         "ANOMALY_MIN_PACKETS",
@@ -265,6 +280,16 @@ class ThreatDetector:
         self.sweep_probes: defaultdict[str, deque[tuple[float, str, str]]] = (
             defaultdict(deque)
         )
+
+        # Yavaş taramalar: her port veya adres için yalnızca son
+        # deneme zamanı tutulur; bellek pencere uzunluğuyla büyümez.
+        # (kaynak IP, hedef IP) -> {port: son deneme}
+        self.slow_port_attempts: dict[tuple[str, str | None], dict[int, float]] = {}
+        # kaynak IP -> {yoklanan yerel adres: son yoklama}
+        self.slow_sweep_probes: dict[str, dict[str, float]] = {}
+        # Yerel adres -> bu adresten son paket zamanı. Yoklanan
+        # adresin cevap verip vermediği buna bakılarak anlaşılır.
+        self.last_heard: dict[str, float] = {}
 
         # Güvenilir cihazlar: adres -> muaf olduğu kural grupları.
         # ARP spoofing kontrolü bunlar için de yapılır.
@@ -393,6 +418,36 @@ class ThreatDetector:
             for source_ip in inactive_ips:
                 del events_by_ip[source_ip]
 
+        # Yavaş tarama kayıtları {anahtar: zaman} sözlükleridir.
+        slow_events: tuple[tuple[dict[Any, Any], float], ...] = (
+            (self.slow_port_attempts, self.SLOW_SCAN_WINDOW),
+            (self.slow_sweep_probes, self.SLOW_SWEEP_WINDOW),
+        )
+
+        for events_by_key, window in slow_events:
+            minimum_time = current_time - window
+
+            for key in list(events_by_key):
+                recent = {
+                    item: seen
+                    for item, seen in events_by_key[key].items()
+                    if seen >= minimum_time
+                }
+
+                if recent:
+                    events_by_key[key] = recent
+                else:
+                    del events_by_key[key]
+
+        heard_since = current_time - max(self.SLOW_SWEEP_WINDOW, self.SWEEP_WINDOW)
+
+        for ip_value in [
+            ip_value
+            for ip_value, heard_time in self.last_heard.items()
+            if heard_time < heard_since
+        ]:
+            del self.last_heard[ip_value]
+
         expired_alerts = [
             alert_key
             for alert_key, alert_time in self.last_alert_times.items()
@@ -505,8 +560,13 @@ class ThreatDetector:
         self.remove_old_port_attempts(attempts, current_time, self.PORT_SCAN_WINDOW)
 
         unique_ports = {port for _, port in attempts}
+        pair = (source_ip, destination_ip)
 
         if len(unique_ports) >= self.PORT_SCAN_PORT_LIMIT:
+            # Hızlı tarama zaten bulundu; yavaş kontrol aynı
+            # taramayı ikinci kez saymaz.
+            self.slow_port_attempts.pop(pair, None)
+
             if self.can_create_alert("PORT_SCAN", source_ip, current_time):
                 return self.create_alert(
                     alert_type="PORT_SCAN",
@@ -521,7 +581,59 @@ class ThreatDetector:
                     source_ip=source_ip,
                 )
 
-        return None
+            return None
+
+        return self.detect_slow_port_scan(
+            source_ip, destination_ip, destination_port, current_time
+        )
+
+    def detect_slow_port_scan(
+        self,
+        source_ip: str,
+        destination_ip: str | None,
+        destination_port: int,
+        current_time: float,
+    ) -> Alert | None:
+        """
+        Kısa pencereye sığmayan yavaş port taramasını bulur
+        (ör. nmap -T1: 15 saniyede bir port).
+        """
+
+        pair = (source_ip, destination_ip)
+        ports = self.slow_port_attempts.setdefault(pair, {})
+        ports[destination_port] = current_time
+
+        if len(ports) < self.SLOW_SCAN_PORT_LIMIT:
+            return None
+
+        minimum_time = current_time - self.SLOW_SCAN_WINDOW
+
+        for port in [port for port, seen in ports.items() if seen < minimum_time]:
+            del ports[port]
+
+        if len(ports) < self.SLOW_SCAN_PORT_LIMIT:
+            return None
+
+        # Sayaç sıfırlanır; tarama sürdükçe her 30 saniyede bir
+        # yeni uyarı yerine yeni bir 30 portta bir uyarı verilir.
+        count = len(ports)
+        first_attempt = min(ports.values())
+        del self.slow_port_attempts[pair]
+
+        if not self.can_create_alert("PORT_SCAN", source_ip, current_time):
+            return None
+
+        return self.create_alert(
+            alert_type="PORT_SCAN",
+            severity="MEDIUM",
+            message=(
+                f"Possible slow port scan detected from {source_ip}. "
+                f"{count} different ports {describe_target(destination_ip)}"
+                f"were targeted within {describe_duration(current_time - first_attempt)}, "
+                "too slowly for the normal port scan rule."
+            ),
+            source_ip=source_ip,
+        )
 
     def detect_syn_flood(
         self,
@@ -776,7 +888,11 @@ class ThreatDetector:
         hosts = {host for _, host, _ in probes}
 
         if len(hosts) < self.SWEEP_HOST_LIMIT:
-            return None
+            return self.detect_slow_sweep(source_ip, destination_ip, current_time)
+
+        # Hızlı tarama zaten bulundu; yavaş kontrol aynı
+        # taramayı ikinci kez saymaz.
+        self.slow_sweep_probes.pop(source_ip, None)
 
         if not self.can_create_alert("NETWORK_SWEEP", source_ip, current_time):
             return None
@@ -794,6 +910,62 @@ class ThreatDetector:
             source_ip=source_ip,
         )
 
+    def detect_slow_sweep(
+        self, source_ip: str, destination_ip: str, current_time: float
+    ) -> Alert | None:
+        """
+        Kısa pencereye sığmayan yavaş ağ taramasını bulur. Yalnızca
+        yoklandıktan sonra hiç paket göndermeyen (cevap vermeyen)
+        adresler sayılır.
+        """
+
+        probes = self.slow_sweep_probes.setdefault(source_ip, {})
+        probes[destination_ip] = current_time
+
+        if len(probes) < self.SLOW_SWEEP_HOST_LIMIT:
+            return None
+
+        minimum_time = current_time - self.SLOW_SWEEP_WINDOW
+
+        for host in [host for host, seen in probes.items() if seen < minimum_time]:
+            del probes[host]
+
+        # Son yoklamanın cevabı henüz gelmemiş olabilir; o adres
+        # sayılmaz, cevap gelmezse sonraki yoklamada sayılır.
+        unanswered = [
+            host
+            for host, probed_at in probes.items()
+            if probed_at < current_time
+            and self.last_heard.get(host, float("-inf")) < probed_at
+        ]
+
+        if len(unanswered) < self.SLOW_SWEEP_HOST_LIMIT:
+            return None
+
+        first_probe = min(probes[host] for host in unanswered)
+        del self.slow_sweep_probes[source_ip]
+
+        if not self.can_create_alert("NETWORK_SWEEP", source_ip, current_time):
+            return None
+
+        return self.create_alert(
+            alert_type="NETWORK_SWEEP",
+            severity="MEDIUM",
+            message=(
+                f"Possible slow network sweep detected from {source_ip}. "
+                f"{len(unanswered)} local addresses that did not answer were probed "
+                f"within {describe_duration(current_time - first_probe)}, "
+                "too slowly for the normal network sweep rule."
+            ),
+            source_ip=source_ip,
+        )
+
+    def hear_from(self, ip_value: str | None, current_time: float) -> None:
+        """Yerel adresten paket geldiğini kaydeder (yavaş ağ taraması için)."""
+
+        if ip_value and is_local_unicast(ip_value):
+            self.last_heard[ip_value] = current_time
+
     def analyze_arp_request(
         self, source_ip: str, target_ip: str, current_time: float | None = None
     ) -> Alert | None:
@@ -808,6 +980,8 @@ class ThreatDetector:
 
         if current_time is None:
             current_time = time()
+
+        self.hear_from(source_ip, current_time)
 
         if (
             not source_ip
@@ -835,6 +1009,8 @@ class ThreatDetector:
 
         if current_time is None:
             current_time = time()
+
+        self.hear_from(ip_value, current_time)
 
         mac_address = str(mac_address).upper()
 
@@ -936,6 +1112,8 @@ class ThreatDetector:
         if destination_ip is not None and is_local_unicast(destination_ip):
             self.baseline.add_received(destination_ip, current_time)
 
+        self.hear_from(source_ip, current_time)
+
         # Bütün kurallardan muaf cihaz için hiçbir kural çalışmaz
         # (öğrenme profili de tutulmaz). Yalnızca bazı kurallardan
         # muafsa kurallar çalışır, o gruplardaki uyarılar sonda atılır.
@@ -1036,6 +1214,15 @@ class ThreatDetector:
             ]
 
         return detected_alerts
+
+
+def describe_duration(seconds: float) -> str:
+    """Uyarı mesajı için "4 minutes" veya "40 seconds" gibi bir metin döndürür."""
+
+    if seconds >= 120:
+        return f"{round(seconds / 60)} minutes"
+
+    return f"{max(1, round(seconds))} seconds"
 
 
 def describe_target(

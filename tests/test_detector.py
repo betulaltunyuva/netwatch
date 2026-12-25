@@ -306,19 +306,28 @@ class ThreatDetectorTests(unittest.TestCase):
                 )
             )
 
-    def test_fewer_devices_or_a_longer_time_is_not_a_sweep(self):
+    def test_fewer_devices_or_answered_devices_are_not_a_sweep(self):
         self.assertEqual(self.alert_types(self.sweep("ICMP", 19)), [])
 
+        # 40 cihaz, saniyede bir ping; hepsi cevap verir (ör. bir
+        # izleme aracı). Yavaş tarama kuralı cevap verenleri saymaz.
         slow = ThreatDetector()
         alerts = []
 
         for n in range(40):
+            host = f"192.168.1.{100 + n}"
             alerts.extend(
                 slow.analyze_packet(
-                    "192.168.1.66",
+                    "192.168.1.66", "ICMP", destination_ip=host, current_time=1000 + n
+                )
+            )
+            alerts.extend(
+                slow.analyze_packet(
+                    host,
                     "ICMP",
-                    destination_ip=f"192.168.1.{100 + n}",
-                    current_time=1000 + n,
+                    destination_ip="192.168.1.66",
+                    current_time=1000 + n + 0.01,
+                    icmp_response=True,
                 )
             )
 
@@ -422,6 +431,103 @@ class ThreatDetectorTests(unittest.TestCase):
         self.assertIn(
             "NETWORK_SWEEP", [alert["alert_type"] for alert in alerts if alert]
         )
+
+
+class SlowScanTests(unittest.TestCase):
+    def setUp(self):
+        self.detector = ThreatDetector()
+
+    def slow_scan(self, ports, interval, start=1000):
+        alerts = []
+
+        for index, port in enumerate(ports):
+            alerts.extend(
+                self.detector.analyze_packet(
+                    "192.168.1.66",
+                    "TCP",
+                    destination_ip="192.168.1.20",
+                    destination_port=port,
+                    tcp_flags="S",
+                    current_time=start + index * interval,
+                )
+            )
+
+        return alerts
+
+    def test_port_every_15_seconds_is_a_slow_scan(self):
+        alerts = self.slow_scan(range(1, 31), 15)
+
+        self.assertEqual([alert["alert_type"] for alert in alerts], ["PORT_SCAN"])
+        self.assertEqual(alerts[0]["severity"], "MEDIUM")
+        self.assertIn("slow port scan", alerts[0]["message"])
+        self.assertIn("7 minutes", alerts[0]["message"])
+
+    def test_slow_scan_is_reported_once_per_limit(self):
+        # 60 port, 15 saniyede bir: 30 portta bir uyarı, her 30
+        # saniyede bir değil.
+        alerts = self.slow_scan(range(1, 61), 15)
+
+        self.assertEqual(len(alerts), 2)
+
+    def test_ports_spread_over_more_than_the_window_are_not_a_scan(self):
+        # 32 saniyede bir port: 30 port 928 saniye sürer, 15
+        # dakikalık pencerede en fazla 29 port bulunur.
+        self.assertEqual(self.slow_scan(range(1, 41), 32), [])
+
+    def test_fast_scan_is_not_reported_again_as_slow(self):
+        alerts = self.slow_scan(range(1, 41), 0.05)
+
+        self.assertEqual(len(alerts), 1)
+        self.assertEqual(alerts[0]["severity"], "HIGH")
+
+    def test_unanswered_addresses_probed_slowly_are_a_sweep(self):
+        alerts = []
+
+        for n in range(31):
+            alerts.append(
+                self.detector.analyze_arp_request(
+                    "192.168.1.66", f"192.168.1.{100 + n}", 1000 + n * 3
+                )
+            )
+
+        alerts = [alert for alert in alerts if alert]
+
+        self.assertEqual([alert["alert_type"] for alert in alerts], ["NETWORK_SWEEP"])
+        self.assertIn("did not answer", alerts[0]["message"])
+
+    def test_router_refreshing_devices_is_not_a_sweep(self):
+        # Modem 40 cihazı dakikada bir ARP ile sorar, hepsi cevap verir.
+        for round_start in (0, 60, 120):
+            for n in range(40):
+                time_value = 1000 + round_start + n
+                host = f"192.168.1.{100 + n}"
+
+                self.assertIsNone(
+                    self.detector.analyze_arp_request("192.168.1.1", host, time_value)
+                )
+                self.detector.analyze_arp_reply(
+                    host, f"02:00:00:00:00:{n:02x}", time_value + 0.01
+                )
+
+    def test_trusted_sweep_rule_covers_slow_sweeps(self):
+        self.detector.trusted_devices = parse_trusted_devices("192.168.1.66 sweep")[0]
+
+        for n in range(40):
+            self.assertIsNone(
+                self.detector.analyze_arp_request(
+                    "192.168.1.66", f"192.168.1.{100 + n}", 1000 + n * 3
+                )
+            )
+
+    def test_old_slow_scan_state_is_cleaned_up(self):
+        self.slow_scan(range(1, 10), 15)
+        self.detector.analyze_arp_request("192.168.1.66", "192.168.1.200", 1000)
+
+        self.detector.cleanup_inactive_sources(1000 + 3600)
+
+        self.assertEqual(self.detector.slow_port_attempts, {})
+        self.assertEqual(self.detector.slow_sweep_probes, {})
+        self.assertEqual(self.detector.last_heard, {})
 
 
 class TrustedDeviceParsingTests(unittest.TestCase):

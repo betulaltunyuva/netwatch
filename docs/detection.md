@@ -12,12 +12,25 @@ NetWatch uses lightweight rule-based threat detection, plus one rule that learns
 | ICMP Flood | 50 ICMP requests to the same device within 10 seconds (replies and error messages are not counted) | High |
 | High DNS Traffic | 100 DNS packets within 10 seconds | Medium |
 | Network Sweep | 20 different local devices probed by one source within 15 seconds (ARP requests, pings, TCP SYN, or UDP to service ports) | High |
+| Slow Port Scan | 30 different TCP ports on the same device within 15 minutes, for scans too slow for the rule above (`nmap -T1`) | Medium |
+| Slow Network Sweep | 30 local addresses that did not answer, probed by one source within 10 minutes | Medium |
 | ARP Spoofing | The same IP address is announced with a different MAC address within 5 minutes | High |
 | New Device | A device with a MAC address never seen on the network joins, after the device list has existed for 30 minutes | Medium (Low for private MAC addresses) |
 | Unusual Traffic | After learning a device for 60 active minutes: it sends 5 times its usual amount and at least 1,000 packets in a minute, and fewer than a quarter of them are answered | Medium |
 | Alert Cooldown | Prevents the same alert from repeating for 30 seconds | — |
 
 Both IPv4 and IPv6 traffic is analyzed (ICMPv6 is counted as ICMP). The scan rules count ports per target device, so a program that connects to many different servers (a browser, a torrent client) is not a scan. The UDP rule counts only well-known service ports, so DNS replies and other answers sent to random high ports do not trigger it. A port scan looks at many ports of one device; a network sweep looks at many devices, usually on one or a few ports, the way `nmap -sn`, `fping`, or a worm looking for open SMB shares does. Only probes count (replies do not), and only local addresses (`10.x`, `172.16–31.x`, `192.168.x`, link-local, and IPv6 unique local addresses), so a browser connecting to many websites is not a sweep. ARP address-conflict probes and announcements are ignored. Longer gaps between MAC changes are treated as normal DHCP address reassignment, not ARP spoofing. Rules use each packet's capture time, so a burst that is processed late is still judged by when it happened.
+
+## Slow Scans
+
+The scan and sweep rules above look at a few seconds, so a scanner that waits between probes (`nmap -T1` waits 15 seconds) slips under them. Two slower checks catch these, with Medium severity because a longer window leaves more room for normal traffic:
+
+- **Slow port scan:** 30 different TCP ports on one device within 15 minutes. Each port's last attempt is kept, so memory does not grow with the window.
+- **Slow network sweep:** 30 local addresses probed within 10 minutes that **did not answer**. A router that refreshes its devices with ARP every minute, or a smart home hub polling its devices, probes many addresses too, but those devices answer. A scan of a home network mostly hits unused addresses that stay silent.
+
+Both checks start counting again after an alert, so a scan that keeps going raises one alert per 30 ports or addresses, not one every 30 seconds. A scan fast enough for the normal rules is not reported a second time. Trusted devices exempt from `scan` or `sweep` are exempt from these checks too.
+
+**What they can mistake for a scan:** a program that connects to 30 different ports of one server within 15 minutes, for example passive FTP transfers of many files, or a developer machine using many services of one test server. Trust that device for `scan`, or raise **Different TCP ports for a slow port scan**.
 
 ## New Device
 
@@ -90,6 +103,10 @@ python app.py
 | `DNS_PACKET_LIMIT` | 100 | packets |
 | `SWEEP_WINDOW` | 15 | seconds |
 | `SWEEP_HOST_LIMIT` | 20 | devices |
+| `SLOW_SCAN_WINDOW` | 900 | seconds |
+| `SLOW_SCAN_PORT_LIMIT` | 30 | ports |
+| `SLOW_SWEEP_WINDOW` | 600 | seconds |
+| `SLOW_SWEEP_HOST_LIMIT` | 30 | addresses |
 | `ANOMALY_LEARNING_MINUTES` | 60 | active minutes per device |
 | `ANOMALY_MULTIPLIER` | 5 | times the usual amount |
 | `ANOMALY_MIN_PACKETS` | 1000 | packets in a minute |

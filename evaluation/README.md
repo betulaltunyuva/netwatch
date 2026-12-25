@@ -70,8 +70,6 @@ a fixed seed, so every run gives the same numbers.
 
 | Scenario | Why | What you can do |
 |---|---|---|
-| Very slow nmap scan (`-T1`, one port every 15 s) | Only one port falls inside the 10-second port scan window. | Raise **Port scan time window** (e.g. to 600 seconds) if slow scans matter to you; it costs a little memory per source. |
-| Very slow host discovery (one device every 3 s) | Only 5 devices fall inside the 15-second sweep window. | Raise **Network sweep time window** if slow sweeps matter to you. |
 | Pi-hole at a busy hour, default settings | 15 DNS queries per second is above the 10 per second limit, and it is real traffic. | Add the Pi-hole to **Trusted Devices** for the DNS rule only (`192.168.1.5 dns`). The next row of the results shows that this removes the alarm, while scans and floods from the Pi-hole are still reported. |
 
 ## What the First Measurement Changed
@@ -136,3 +134,28 @@ server, which is neither a scan, a sweep, nor a SYN or ICMP flood.
 | Attacks detected | 11 / 13 | 12 / 14 |
 | Normal scenarios with a false alarm (default settings) | 1 / 10 | 1 / 12 |
 | Extra or wrongly attributed alerts during attacks | 0 | 0 |
+
+## Slow Scan Rules
+
+The two known misses were scans too slow for the short windows: one port
+every 15 seconds, and one address every 3 seconds. Two slower checks were
+added (30 ports on one device in 15 minutes; 30 unanswered local addresses in
+10 minutes). Simply making the normal windows longer would also catch them,
+but the router refreshing 35 devices with ARP, a normal scenario, would then
+look like a sweep: it asks about 35 addresses every minute. The slow sweep
+check counts only addresses that did not answer, and those devices answer.
+
+| Scenario | Result |
+|---|---|
+| Very slow nmap scan (`-T1`) | Detected after 435 seconds (30 ports), once more after 885 seconds |
+| Very slow host discovery | Detected after 90 seconds (30 unanswered addresses) |
+| Router refreshing 35 devices with ARP | No alert: every device answers |
+
+| | Before the rules | After |
+|---|---|---|
+| Attacks detected | 12 / 14 | 14 / 14 |
+| Normal scenarios with a false alarm (default settings) | 1 / 13 | 1 / 13 |
+| Extra or wrongly attributed alerts during attacks | 0 | 0 |
+
+Packet processing speed did not change measurably (3,631 packets per second
+in a short benchmark run, within the range in [Performance](../docs/performance.md)).

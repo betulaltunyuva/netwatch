@@ -8,6 +8,15 @@ All notable changes to NetWatch are listed here. The format follows
 
 ### Added
 
+- **Slow scan detection**: scans too slow for the port scan and network sweep
+  rules are now caught by two slower checks with Medium severity: 30
+  different TCP ports on one device within 15 minutes, and 30 local addresses
+  that did not answer, probed within 10 minutes. Counting only unanswered
+  addresses keeps a router that refreshes its devices with ARP from looking
+  like a sweep. A scan that keeps going raises one alert per 30 ports or
+  addresses. The four limits are on the Settings page. The evaluation now
+  detects 14 of 14 attacks (was 12), with the same single false alarm.
+
 - **New device alerts** (`NEW_DEVICE`): NetWatch reports a device that joins
   the network with a MAC address it has never seen, with its manufacturer
   and, if it announced one, its name. Devices are recognized by MAC address,

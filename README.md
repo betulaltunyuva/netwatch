@@ -34,10 +34,10 @@
 
 <table align="center">
 <tr>
-<td align="center" width="20%"><h2>12 / 14</h2>attacks detected<br><sub>in labeled scenarios</sub></td>
-<td align="center" width="20%"><h2>9</h2>detection rules<br><sub>including one that learns each device and one for new devices</sub></td>
+<td align="center" width="20%"><h2>14 / 14</h2>attacks detected<br><sub>in labeled scenarios</sub></td>
+<td align="center" width="20%"><h2>11</h2>detection rules<br><sub>including slow scans, a learning rule and new devices</sub></td>
 <td align="center" width="20%"><h2>3</h2>domain sources<br><sub>DNS · TLS SNI · HTTP</sub></td>
-<td align="center" width="20%"><h2>243</h2>automated tests<br><sub>Python and JavaScript, ~90% coverage</sub></td>
+<td align="center" width="20%"><h2>251</h2>automated tests<br><sub>Python and JavaScript, ~90% coverage</sub></td>
 <td align="center" width="20%"><h2>0</h2>cloud services<br><sub>data stays local; email alerts are optional</sub></td>
 </tr>
 </table>
@@ -107,6 +107,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 ### 🚨 Catch suspicious traffic
 - **TCP and UDP port scans** per target device
 - **Network sweeps** that probe many local devices (`nmap -sn`, ping sweeps, worms)
+- **Slow scans and sweeps** that wait between probes (`nmap -T1`), without mistaking a router refreshing its devices for one
 - **SYN floods**, including floods from spoofed addresses
 - **ICMP floods** (replies and errors are not counted)
 - **High DNS traffic**, a sign of tunneling or malware
@@ -135,7 +136,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 ### 🧪 Built to last
 - **Separate capture process** that is restarted if it crashes
 - **Versioned database migrations** with a backup before every upgrade
-- **243 tests** (Python and JavaScript), about 90% coverage, and type checking with mypy
+- **251 tests** (Python and JavaScript), about 90% coverage, and type checking with mypy
 - **Measured performance:** 3,000 to 7,000 packets/s processing on a laptop, every page under 0.6 s with a million stored packets
 - **CI on every push:** formatting, lint, types, tests, coverage and a weekly dependency vulnerability scan
 - **Local-only by design:** Host checks, CSRF protection and a strict Content-Security-Policy
@@ -159,7 +160,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
   </tr>
   <tr>
     <td width="50%"><img src="images/alerts.png" width="410" alt="Alerts page with severity, type, status and text filters, summary cards and an alert history table including a UDP scan, with Mark as Seen buttons"></td>
-    <td width="50%"><img src="images/settings.png" width="410" alt="Settings page with detection threshold fields and allowed ranges, trusted devices limited to some rules, the automatic cleanup period, Save and Reset buttons, and the Notifications box with the email settings and the Send Test Email button"></td>
+    <td width="50%"><img src="images/settings.png" width="410" alt="Settings page with detection threshold fields including the slow scan limits, allowed ranges, trusted devices limited to some rules, the automatic cleanup period, Save and Reset buttons, and the Notifications box with the email settings and the Send Test Email button"></td>
   </tr>
   <tr>
     <td align="center"><b>🔔 Alerts</b> — alert history with filters and seen status</td>
@@ -283,6 +284,8 @@ Packet, alert, and domain tables are indexed by time and address. The schema ver
 | ICMP Flood | 50 ICMP requests to the same device within 10 seconds (replies and error messages are not counted) | High |
 | High DNS Traffic | 100 DNS packets within 10 seconds | Medium |
 | Network Sweep | 20 different local devices probed by one source within 15 seconds (ARP, ping, TCP SYN, or UDP) | High |
+| Slow Port Scan | 30 different TCP ports on the same device within 15 minutes, for scans too slow for the rule above (`nmap -T1`) | Medium |
+| Slow Network Sweep | 30 local addresses that did not answer, probed by one source within 10 minutes | Medium |
 | ARP Spoofing | The same IP address is announced with a different MAC address within 5 minutes | High |
 | New Device | A device with a MAC address never seen on the network joins, after the device list has existed for 30 minutes | Medium (Low for private MAC addresses) |
 | Unusual Traffic | After learning a device for 60 active minutes: it sends 5 times its usual amount and at least 1,000 packets in a minute, and fewer than a quarter of them are answered | Medium |
@@ -298,11 +301,11 @@ The rules are measured, not just described. The [`evaluation/`](evaluation/) fol
 
 | Metric | Result |
 |---|---|
-| Attacks detected | **12 / 14** |
-| Normal scenarios with a false alarm (default settings) | **1 / 12** |
+| Attacks detected | **14 / 14** |
+| Normal scenarios with a false alarm (default settings) | **1 / 13** |
 | Extra or wrongly attributed alerts during attacks | **0** |
 
-The two misses are very slow scans (one port every 15 seconds, one device every 3 seconds); the false alarm is a Pi-hole, which goes away once it is trusted for DNS traffic only. A camera that joins a botnet after an hour of normal traffic is caught by the learning rule in 20 seconds, while a laptop downloading a game update and a NAS uploading a backup stay quiet. The first measurement found five problems in the rules, which are now fixed. See the [full results](evaluation/RESULTS.md) and [how the scenarios are built and what the numbers do not mean](evaluation/README.md).
+The two very slow scans (one port every 15 seconds, one device every 3 seconds) are caught by the slow scan rules after about 7 minutes and 90 seconds, while a router refreshing 35 devices with ARP stays quiet because its devices answer; the false alarm is a Pi-hole, which goes away once it is trusted for DNS traffic only. A camera that joins a botnet after an hour of normal traffic is caught by the learning rule in 20 seconds, while a laptop downloading a game update and a NAS uploading a backup stay quiet. The first measurement found five problems in the rules, which are now fixed. See the [full results](evaluation/RESULTS.md) and [how the scenarios are built and what the numbers do not mean](evaluation/README.md).
 
 ```bash
 python -m evaluation.evaluate                     # print the results
@@ -475,7 +478,7 @@ More: [all variables and the health check](docs/configuration.md)
 
 ```bash
 pip install -r requirements-dev.txt
-python -m unittest discover -s tests -v    # 225 Python tests
+python -m unittest discover -s tests -v    # 233 Python tests
 node --test tests/js/*.test.js             # 18 JavaScript tests (Node.js, no npm packages)
 ruff format --check . && ruff check .      # formatting and lint
 mypy                                       # type check
@@ -510,7 +513,7 @@ More: [Development](docs/development.md) — coverage, type hints, what the test
 - Administrator or root permissions may be required for packet capture.
 - Encrypted traffic payloads are not decrypted.
 - Threat detection may produce false positives. The [measured results](evaluation/RESULTS.md) come from modeled traffic, not real captures.
-- Advanced attacks may not be detected, including very slow scans and sweeps that stay under the thresholds, and sweeps of internet addresses (only local devices are counted).
+- Advanced attacks may not be detected, including scans slower than the slow scan rules (fewer than 30 ports in 15 minutes, or 30 addresses in 10 minutes), sweeps that only probe addresses that answer, and sweeps of internet addresses (only local devices are counted).
 - Unusual traffic alerts need an hour of learning per device and count packets, not bytes. Data theft by upload gets replies like a normal backup, so it is not reported.
 - Packet capture runs in Python with Scapy. NetWatch processed 3,000 to 7,000 packets per second on a laptop in the [performance measurement](docs/performance.md); a download that fills a 100 Mbit/s line is faster than that, so some packets are missed. It is suited to home and lab networks, not high-speed links.
 - IPv6 devices are found by their local addresses (`fe80::`, `fd00::`); their global internet addresses are not listed.

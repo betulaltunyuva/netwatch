@@ -29,6 +29,20 @@ DETECTOR_SETTINGS = {
     "DNS_PACKET_LIMIT": (2, 1000000, "packets", "DNS packets for high DNS traffic"),
     "SWEEP_WINDOW": (1, 3600, "seconds", "Network sweep time window"),
     "SWEEP_HOST_LIMIT": (2, 65535, "devices", "Different local devices for a sweep"),
+    "SLOW_SCAN_WINDOW": (60, 86400, "seconds", "Slow port scan time window"),
+    "SLOW_SCAN_PORT_LIMIT": (
+        2,
+        65535,
+        "ports",
+        "Different TCP ports for a slow port scan",
+    ),
+    "SLOW_SWEEP_WINDOW": (60, 86400, "seconds", "Slow network sweep time window"),
+    "SLOW_SWEEP_HOST_LIMIT": (
+        2,
+        65535,
+        "addresses",
+        "Unanswered local addresses for a slow sweep",
+    ),
     "ANOMALY_LEARNING_MINUTES": (
         10,
         10080,
