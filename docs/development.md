@@ -19,7 +19,7 @@ python -m unittest discover -s tests -v
 Expected result:
 
 ```text
-Ran 267 tests
+Ran 280 tests
 
 OK
 ```
@@ -77,6 +77,7 @@ Coverage includes the code that runs in the capture child process (`concurrency 
 | Database | Packet search, CSV export, device tracking, retention cleanup, database compaction and size, device packet counters, filling empty history minutes |
 | Database upgrades | New databases get the latest version, every earlier schema upgrades with its data to the same schema as a new database, backups, rollback of a failed step, refusing newer databases, the unseen-alerts index |
 | Unusual traffic | Learning the usual amount per active minute, no alerts while learning, unanswered bursts reported once per episode and again after a quiet minute, answered downloads and uploads not reported, one spike not ruining the profile, replayed packets, profile limit, saving and loading profiles, cleanup of old profiles, live capture loading and saving them, thresholds from the settings |
+| Daily summary | Time parsing, the last 24 hours only, local devices only for the busiest list, quiet days, long lists shortened, sent once a day at the set time or later that day, never twice after a restart, a failure is not retried every second and is logged without the password, Send Summary Now with errors explained and limited to the NetWatch page |
 | Alert snooze | Invalid requests refused, scopes match the right alerts, expiry, same scope replaced, limit of 100, matching alerts marked as seen, snoozed alerts kept but not reported, requests only from the NetWatch page |
 | Phone notifications | Service detection, https required except on the local network, ntfy title and priority, no @everyone or <!channel> from device names, errors explained without the address, real HTTP request to a local test server, redirects not followed, first alert at once then batched, test button limited to the NetWatch page |
 | Notifications | Only alerts after start and of the chosen severity, email settings from the environment, no password without encryption, password not in logs or `repr`, STARTTLS and SSL connections, one email per minute with alerts in between combined, long lists shortened, failures logged, alerts sent to the dashboard, desktop notifications only after the browser allows them, test email from the Settings page (rate limit, clear errors without the password, only from the NetWatch page) |

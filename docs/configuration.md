@@ -120,6 +120,25 @@ $env:NETWATCH_PUSH_URL = "https://ntfy.sh/netwatch-k3y9f2a7c41d"
 - **Device names cannot be used to notify everyone.** Alert messages contain names that devices announce themselves; a device named `@everyone` does not mention anyone on Discord, and Slack's `<!channel>` is shown as text.
 - **Privacy:** the notification contains the alert type, message and IP addresses and passes through the service you chose (ntfy.sh, Discord or Slack). Run your own ntfy server to keep it on your network.
 
+### Daily summary
+
+Set a time of day, and NetWatch sends a summary of the last 24 hours by email, phone notification or both (whichever is set up above):
+
+```powershell
+$env:NETWATCH_SUMMARY_TIME = "08:00"
+```
+
+| Variable | Default | Description |
+|---|---|---|
+| `NETWATCH_SUMMARY_TIME` | not set | Time of day for the summary, `HH:MM` in the computer's time zone, for example `08:00` |
+
+The summary lists the number of alerts by severity, the most common alert types and the devices with the most alerts, how many alerts are not yet marked as seen, active and new devices (with their names), the number of packets and the devices that sent the most. A day without alerts or new devices is reported as *all quiet*.
+
+- **Once a day.** If NetWatch is not running at that time, for example because the computer was off, the summary is sent when it starts later that day. The day is saved in the database, so a restart does not send it twice, and a failed summary is not retried until the next day; the log says why it failed.
+- **Send Summary Now** on the Settings page sends it right away to check the setup; it does not replace the day's summary.
+- The summary contains the same kind of data as alert notifications (IP addresses and device names) and goes through the same email provider or notification service.
+- Without email or phone notifications, or with a time such as `8am`, the summary stays off and the Settings page and the log say why.
+
 ## Health Check
 
 `http://127.0.0.1:5000/api/health` reports whether NetWatch is working. It returns HTTP `200` when everything is fine (`"status": "ok"`) or usable with warnings (`"degraded"`, for example sample data instead of live capture), and HTTP `503` with `"status": "error"` when packet capture is not running or the database cannot be read.

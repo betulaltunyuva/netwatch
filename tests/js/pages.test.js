@@ -179,8 +179,19 @@ test("settings: notification status is shown without secrets", () => {
         [
             "Alerts reported: CRITICAL",
             "Email: off (no server or recipient set).",
-            "Phone: off (no notification address set)."
+            "Phone: off (no notification address set).",
+            "Daily summary: off (no time set)."
         ]
+    );
+
+    assert.equal(
+        page.describeNotifications({
+            minimum_severity: "CRITICAL",
+            summary_enabled: true,
+            summary_time: "08:00",
+            summary_channels: ["email", "phone"]
+        })[3],
+        "Daily summary: at 08:00 by email and phone"
     );
 
     // Telefon: adresin gizli yolu değil, yalnızca servis ve sunucu gösterilir.

@@ -332,6 +332,16 @@ function describeNotifications(data) {
         lines.push("Phone: off (no notification address set).");
     }
 
+    if (data.summary_enabled) {
+        const channels = (data.summary_channels || []).join(" and ");
+
+        lines.push("Daily summary: at " + data.summary_time + " by " + channels);
+    } else if (data.summary_problem) {
+        lines.push("Daily summary: off. " + data.summary_problem);
+    } else {
+        lines.push("Daily summary: off (no time set).");
+    }
+
     return lines;
 }
 
@@ -367,6 +377,7 @@ async function loadNotifications() {
 
         button.disabled = !data.email_enabled;
         document.getElementById("test-push-button").disabled = !data.push_enabled;
+        document.getElementById("test-summary-button").disabled = !data.summary_enabled;
 
     } catch (error) {
         list.replaceChildren();
@@ -452,8 +463,49 @@ document
     .getElementById("test-email-button")
     .addEventListener("click", sendTestEmail);
 
+async function sendTestSummary() {
+
+    const button = document.getElementById("test-summary-button");
+
+    button.disabled = true;
+    showStatus("test-summary-message", "Sending the summary...", "");
+
+    try {
+        const response = await fetch("/api/notifications/test-summary", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: "{}"
+        });
+
+        const result = await response.json();
+
+        if (result.sent) {
+            showStatus(
+                "test-summary-message",
+                "Summary of the last 24 hours sent by " +
+                result.channels.join(" and ").replace("phone", "phone notification") + ".",
+                "success"
+            );
+        } else {
+            showStatus("test-summary-message", result.error || "The summary could not be sent.", "error");
+        }
+
+    } catch (error) {
+        showStatus("test-summary-message", "The summary could not be sent.", "error");
+        console.error(error);
+
+    } finally {
+        button.disabled = false;
+    }
+}
+
+
 document
     .getElementById("test-push-button")
     .addEventListener("click", sendTestPush);
+
+document
+    .getElementById("test-summary-button")
+    .addEventListener("click", sendTestSummary);
 
 loadNotifications();

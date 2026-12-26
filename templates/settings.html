@@ -196,9 +196,29 @@
 
             </div>
 
+            <div class="form-actions">
+
+                <button
+                    type="button"
+                    id="test-summary-button"
+                    class="secondary-button"
+                    disabled
+                >
+                    Send Summary Now
+                </button>
+
+                <span
+                    id="test-summary-message"
+                    class="settings-message"
+                    role="status"
+                ></span>
+
+            </div>
+
             <p class="setting-meta">
-                Email is set up with NETWATCH_SMTP_* and phone notifications
-                with NETWATCH_PUSH_URL environment variables; see
+                Email is set up with NETWATCH_SMTP_*, phone notifications
+                with NETWATCH_PUSH_URL and the daily summary with
+                NETWATCH_SUMMARY_TIME environment variables; see
                 docs/configuration.md. Desktop notifications are turned on
                 from the Live Dashboard.
             </p>

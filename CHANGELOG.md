@@ -8,6 +8,13 @@ All notable changes to NetWatch are listed here. The format follows
 
 ### Added
 
+- **Daily summary**: with `NETWATCH_SUMMARY_TIME` (for example `08:00`),
+  NetWatch sends a summary of the last 24 hours by email, phone notification
+  or both: alerts by severity, the most common alert types, active and new
+  devices, and the devices that sent the most packets. It is sent once a day,
+  also when NetWatch starts later that day, and never twice after a restart.
+  The Settings page shows the setting and has a **Send Summary Now** button.
+
 - **Start automatically at sign-in on Windows**: `.\start.cmd -Install` adds a
   shortcut to the Startup folder, so NetWatch starts in a minimized window
   whenever you sign in, without administrator rights; `-Uninstall` removes it.

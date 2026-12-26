@@ -37,7 +37,7 @@
 <td align="center" width="20%"><h2>14 / 14</h2>attacks detected<br><sub>in labeled scenarios</sub></td>
 <td align="center" width="20%"><h2>11</h2>detection rules<br><sub>including slow scans, a learning rule and new devices</sub></td>
 <td align="center" width="20%"><h2>3</h2>domain sources<br><sub>DNS · TLS SNI · HTTP</sub></td>
-<td align="center" width="20%"><h2>286</h2>automated tests<br><sub>Python and JavaScript, ~90% coverage</sub></td>
+<td align="center" width="20%"><h2>299</h2>automated tests<br><sub>Python and JavaScript, ~90% coverage</sub></td>
 <td align="center" width="20%"><h2>0</h2>cloud services<br><sub>data stays local; email alerts are optional</sub></td>
 </tr>
 </table>
@@ -124,6 +124,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 ### 🛠️ Stay in control
 - **Settings page** for thresholds, trusted devices (per rule) and data retention, applied without a restart
 - **Alert history** with filters and a "mark as seen" status; the menu shows unseen alerts
+- **Daily summary** at a set time by email or phone: alerts, new devices and the busiest devices of the last 24 hours
 - **Alert snooze**: silence a known false alarm from one device, of one type, or both for 1 hour to 7 days; it is still recorded but does not notify
 - **CSV and PCAP export** of packets, alerts and domain activity, ready for spreadsheets and Wireshark
 - **Automatic cleanup** of old records, then the database file is compacted
@@ -137,7 +138,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 ### 🧪 Built to last
 - **Separate capture process** that is restarted if it crashes
 - **Versioned database migrations** with a backup before every upgrade
-- **286 tests** (Python and JavaScript), about 90% coverage, and type checking with mypy
+- **299 tests** (Python and JavaScript), about 90% coverage, and type checking with mypy
 - **Measured performance:** 3,000 to 7,000 packets/s processing on a laptop, every page under 0.6 s with a million stored packets
 - **CI on every push:** formatting, lint, types, tests, coverage and a weekly dependency vulnerability scan
 - **Local-only by design:** Host checks, CSRF protection and a strict Content-Security-Policy
@@ -350,6 +351,7 @@ Netwatch/
 ├── baseline.py             # Learns each device's usual traffic (unusual traffic alerts)
 ├── auth.py                 # Optional password, sign-in limits
 ├── snooze_manager.py       # Alert snooze: rules, expiry, matching
+├── summary.py              # Daily summary of the last 24 hours
 ├── notifier.py             # Desktop and email notifications for new alerts
 ├── push.py                 # Phone notifications: ntfy, Discord, Slack, JSON
 ├── domain_extractor.py     # Domains from DNS, TLS SNI, and HTTP
@@ -482,7 +484,7 @@ More: [all variables and the health check](docs/configuration.md)
 
 ```bash
 pip install -r requirements-dev.txt
-python -m unittest discover -s tests -v    # 267 Python tests
+python -m unittest discover -s tests -v    # 280 Python tests
 node --test tests/js/*.test.js             # 18 JavaScript tests (Node.js, no npm packages)
 ruff format --check . && ruff check .      # formatting and lint
 mypy                                       # type check
@@ -551,6 +553,7 @@ More: [Development](docs/development.md) — coverage, type hints, what the test
 - [x] Phone notifications (ntfy, Discord, Slack)
 - [x] Alert snooze
 - [x] Start automatically at sign-in on Windows
+- [x] Daily summary by email or phone
 - [ ] Evaluation with real recorded attack captures
 - [ ] Docker image
 

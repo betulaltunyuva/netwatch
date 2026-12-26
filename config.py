@@ -65,6 +65,8 @@ class NetWatchConfig:
     email: EmailSettings | None = None
     # None ise telefona bildirim gönderilmez (varsayılan).
     push: PushSettings | None = None
+    # Günlük özetin saati (ör. "08:00"); None ise özet gönderilmez.
+    summary_time: str | None = None
     # Ağa daha önce görülmemiş bir cihaz katılınca uyarı verilir.
     new_device_alerts: bool = True
 
@@ -114,6 +116,9 @@ class NetWatchConfig:
         )
         values["email"] = read_email_settings(environ)
         values["push"] = read_push_settings(environ)
+        values["summary_time"] = (
+            environ.get("NETWATCH_SUMMARY_TIME", "").strip() or None
+        )
 
         return cls(**values)
 

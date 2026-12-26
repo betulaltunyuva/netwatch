@@ -164,28 +164,30 @@ def escape_slack(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def build_push(
-    settings: PushSettings, alerts: list[dict[str, Any]], title: str | None = None
+def build_message(
+    settings: PushSettings,
+    title: str,
+    text: str,
+    priority: str = "3",
+    tags: str = "warning",
+    extra: dict[str, Any] | None = None,
 ) -> tuple[bytes, dict[str, str]]:
     """Servisin beklediği istek gövdesini ve başlıklarını oluşturur."""
 
-    title = title or describe_title(alerts)
-    text = describe_alerts(alerts)
+    if len(text) > MAX_PUSH_TEXT:
+        text = text[: MAX_PUSH_TEXT - 3] + "..."
+
     headers = {"User-Agent": "NetWatch"}
 
     if settings.token:
         headers["Authorization"] = f"Bearer {settings.token}"
 
     if settings.format == "ntfy":
-        severities = {alert["severity"] for alert in alerts}
-        priority = max(
-            (NTFY_PRIORITY.get(level, "3") for level in severities), default="3"
-        )
         headers.update(
             {
                 "Title": title,
                 "Priority": priority,
-                "Tags": "rotating_light" if priority == "5" else "warning",
+                "Tags": tags,
                 "Content-Type": "text/plain; charset=utf-8",
             }
         )
@@ -205,9 +207,26 @@ def build_push(
         payload = {"text": f"*{escape_slack(title)}*\n{escape_slack(text)}"}
 
     else:
-        payload = {
-            "title": title,
-            "text": text,
+        payload = {"title": title, "text": text, **(extra or {})}
+
+    return json.dumps(payload).encode("utf-8"), headers
+
+
+def build_push(
+    settings: PushSettings, alerts: list[dict[str, Any]], title: str | None = None
+) -> tuple[bytes, dict[str, str]]:
+    """Uyarıları listeleyen bildirim."""
+
+    severities = {alert["severity"] for alert in alerts}
+    priority = max((NTFY_PRIORITY.get(level, "3") for level in severities), default="3")
+
+    return build_message(
+        settings,
+        title or describe_title(alerts),
+        describe_alerts(alerts),
+        priority=priority,
+        tags="rotating_light" if priority == "5" else "warning",
+        extra={
             "alerts": [
                 {
                     key: alert.get(key)
@@ -220,10 +239,9 @@ def build_push(
                     )
                 }
                 for alert in alerts
-            ],
-        }
-
-    return json.dumps(payload).encode("utf-8"), headers
+            ]
+        },
+    )
 
 
 def build_test_push(settings: PushSettings) -> tuple[bytes, dict[str, str]]:

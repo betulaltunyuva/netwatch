@@ -10,6 +10,9 @@ Seçilen önem düzeyindeki (varsayılan: CRITICAL) yeni uyarılar
 - telefon bildirimi ayarlıysa (ntfy, Discord, Slack) push.py
   ile gönderilir.
 
+Günlük özet (summary.py) de buradan, ayarlanan saatte aynı
+kanallarla gönderilir.
+
 Uyarılar veritabanından okunduğu için paket yakalama ayrı
 süreçte de çalışsa aynı şekilde çalışır. E-posta, NetWatch'ın
 bilgisayar dışına veri gönderen iki özelliğidir ve varsayılan
@@ -17,10 +20,12 @@ olarak kapalıdır.
 """
 
 import smtplib
+import sqlite3
 import ssl
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 from email.message import EmailMessage
 from time import monotonic
 from typing import Any
@@ -29,12 +34,20 @@ from database import get_connection
 from logger import get_logger
 from push import (
     PushSettings,
+    build_message,
     build_push,
     build_test_push,
     describe_push_error,
     send_push,
 )
 from snooze_manager import split_snoozed
+from summary import (
+    collect_summary,
+    format_summary,
+    parse_summary_time,
+    read_last_sent,
+    save_last_sent,
+)
 
 logger = get_logger(__name__)
 
@@ -165,6 +178,21 @@ def build_test_email(settings: EmailSettings) -> EmailMessage:
     return message
 
 
+def build_summary_email(settings: EmailSettings, title: str, text: str) -> EmailMessage:
+    """Günlük özet e-postası."""
+
+    message = EmailMessage()
+    message["Subject"] = title
+    message["From"] = settings.from_address
+    message["To"] = ", ".join(settings.recipients)
+    message.set_content(
+        text + "\n\nSent by NetWatch once a day. Open the dashboard on the computer "
+        "running it (http://127.0.0.1) for details."
+    )
+
+    return message
+
+
 def describe_email_error(settings: EmailSettings, error: Exception) -> str:
     """
     Gönderim hatasını kullanıcının anlayacağı bir cümleye çevirir.
@@ -241,6 +269,8 @@ class AlertNotifier:
         clock: Callable[[], float] = monotonic,
         push: PushSettings | None = None,
         push_sender: PushSender = send_push,
+        summary_time: str | None = None,
+        now: Callable[[], datetime] = datetime.now,
     ) -> None:
         self.severities = severities_from(minimum_severity)
         self.email = email
@@ -248,6 +278,7 @@ class AlertNotifier:
         self.clock = clock
         self.push = push
         self.push_sender = push_sender
+        self.now = now
 
         # None: henüz bakılmadı. İlk bakışta mevcut uyarılar
         # atlanır; yalnızca NetWatch açıldıktan sonrakiler bildirilir.
@@ -274,6 +305,31 @@ class AlertNotifier:
                 logger.warning("Phone notifications are off: %s", problem)
                 self.push = None
                 self.push_problem = problem
+
+        # Günlük özet: (saat, dakika) veya None.
+        self.summary_at: tuple[int, int] | None = None
+        self.summary_problem: str | None = None
+        self.summary_sent_day: str | None = None
+        self.summary_thread: threading.Thread | None = None
+        self.last_test_summary_time: float | None = None
+
+        if summary_time:
+            self.summary_at = parse_summary_time(summary_time)
+
+            if self.summary_at is None:
+                self.summary_problem = (
+                    "NETWATCH_SUMMARY_TIME must be a time of day such as 08:00."
+                )
+
+            elif self.email is None and self.push is None:
+                self.summary_at = None
+                self.summary_problem = (
+                    "The daily summary needs email or phone notifications; "
+                    "set them up first."
+                )
+
+            if self.summary_problem:
+                logger.warning("The daily summary is off: %s", self.summary_problem)
 
         if email is not None:
             problem = email.check()
@@ -311,7 +367,157 @@ class AlertNotifier:
             "push": None
             if self.push is None
             else {"service": self.push.service, "host": self.push.host},
+            "summary_enabled": self.summary_at is not None,
+            "summary_time": None
+            if self.summary_at is None
+            else f"{self.summary_at[0]:02d}:{self.summary_at[1]:02d}",
+            "summary_channels": self.summary_channels(),
+            "summary_problem": self.summary_problem,
         }
+
+    def summary_channels(self) -> list[str]:
+        channels = []
+
+        if self.email is not None:
+            channels.append("email")
+
+        if self.push is not None:
+            channels.append("phone")
+
+        return channels if self.summary_at is not None else []
+
+    def send_summary(self, now: datetime) -> dict[str, str | None]:
+        """
+        Özeti ayarlı kanallara gönderir; {kanal: hata metni veya None}
+        döndürür. Sunucu adresi ve parola günlüğe yazılmaz.
+        """
+
+        data = collect_summary(now)
+        title, text = format_summary(data)
+        results: dict[str, str | None] = {}
+
+        if self.email is not None:
+            try:
+                self.sender(self.email, build_summary_email(self.email, title, text))
+                results["email"] = None
+
+            except (OSError, smtplib.SMTPException) as error:
+                logger.warning(
+                    "Daily summary email could not be sent to %s:%s (%s)",
+                    self.email.host,
+                    self.email.port,
+                    type(error).__name__,
+                )
+                results["email"] = describe_email_error(self.email, error)
+
+        if self.push is not None:
+            try:
+                self.push_sender(
+                    self.push,
+                    *build_message(
+                        self.push,
+                        title,
+                        text,
+                        tags="bar_chart",
+                        extra={"summary": data},
+                    ),
+                )
+                results["phone"] = None
+
+            except OSError as error:
+                logger.warning(
+                    "Daily summary notification could not be sent to %s (%s)",
+                    self.push.host,
+                    type(error).__name__,
+                )
+                results["phone"] = describe_push_error(self.push, error)
+
+        return results
+
+    def check_summary(self) -> None:
+        """
+        Saati geldiyse ve bugün henüz gönderilmediyse özeti arka
+        planda gönderir. NetWatch o saatte kapalıysa özet aynı gün
+        açıldığında gider.
+        """
+
+        if self.summary_at is None:
+            return
+
+        now = self.now()
+        hour, minute = self.summary_at
+
+        if (now.hour, now.minute) < (hour, minute):
+            return
+
+        today = now.date().isoformat()
+
+        if self.summary_sent_day == today:
+            return
+
+        # Yeniden başlatmadan önce gönderildiyse tekrar gönderilmez.
+        self.summary_sent_day = today
+
+        if read_last_sent() == today:
+            return
+
+        # Gönderim başarısız olsa da gün kaydedilir; özet her
+        # saniye yeniden denenip sunucuyu yormaz.
+        save_last_sent(today)
+
+        self.summary_thread = threading.Thread(
+            target=self.deliver_summary,
+            args=(now,),
+            name="netwatch-summary",
+            daemon=True,
+        )
+        self.summary_thread.start()
+
+    def deliver_summary(self, now: datetime) -> None:
+        try:
+            results = self.send_summary(now)
+
+        except sqlite3.Error:
+            logger.exception("The daily summary could not be prepared")
+            return
+
+        sent = [channel for channel, error in results.items() if error is None]
+
+        if sent:
+            logger.info("Daily summary sent by %s", " and ".join(sent))
+
+    def send_test_summary(self) -> tuple[int, dict[str, Any]]:
+        """Özeti hemen gönderir (ayarlar sayfasındaki düğme)."""
+
+        if self.summary_at is None:
+            return 400, {
+                "sent": False,
+                "error": self.summary_problem
+                or "The daily summary is off. Set NETWATCH_SUMMARY_TIME, for example 08:00.",
+            }
+
+        now = self.clock()
+
+        if (
+            self.last_test_summary_time is not None
+            and now - self.last_test_summary_time < TEST_EMAIL_INTERVAL_SECONDS
+        ):
+            return 429, {
+                "sent": False,
+                "error": "Please wait a few seconds before sending another summary.",
+            }
+
+        self.last_test_summary_time = now
+
+        results = self.send_summary(self.now())
+        errors = [error for error in results.values() if error]
+
+        if errors:
+            return 502, {"sent": False, "error": " ".join(errors)}
+
+        logger.info("Summary sent from the Settings page")
+
+        return 200, {"sent": True, "channels": list(results)}
 
     def send_test_email(self) -> tuple[int, dict[str, Any]]:
         """
@@ -456,6 +662,8 @@ class AlertNotifier:
         if self.push is not None:
             self.pending_push.extend(alerts)
             self.send_pending_push()
+
+        self.check_summary()
 
         return alerts
 

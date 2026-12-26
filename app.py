@@ -173,6 +173,7 @@ def create_app(
             minimum_severity=config.notify_severity,
             email=config.email,
             push=config.push,
+            summary_time=config.summary_time,
         ),
     )
 
@@ -637,6 +638,22 @@ def test_push_api() -> ResponseReturnValue:
         return jsonify({"sent": False, "error": "Notifications are off."}), 400
 
     status, result = notifier.send_test_push()
+
+    return jsonify(result), status
+
+
+@main.post("/api/notifications/test-summary")
+def test_summary_api() -> ResponseReturnValue:
+    """Ayarlar sayfasından günlük özeti hemen gönderir."""
+
+    require_local_json_request()
+
+    notifier = get_services().notifier
+
+    if notifier is None:
+        return jsonify({"sent": False, "error": "Notifications are off."}), 400
+
+    status, result = notifier.send_test_summary()
 
     return jsonify(result), status
 
