@@ -1,6 +1,10 @@
+import os
 import shutil
 import subprocess
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 from config import BASE_DIR
 
@@ -88,6 +92,99 @@ class StartScriptTests(unittest.TestCase):
 
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("NetWatch could not start", result.stderr)
+
+
+class AutostartTests(unittest.TestCase):
+    """start.ps1 -Install ve -Uninstall; kısayol geçici klasöre yazılır."""
+
+    def setUp(self):
+        self.powershell = shutil.which("powershell") or shutil.which("pwsh")
+
+        if self.powershell is None:
+            self.skipTest("PowerShell is not installed")
+
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.startup = Path(directory.name) / "Startup"
+        self.shortcut = self.startup / "NetWatch.lnk"
+
+    def run_script(self, *arguments):
+        environment = {
+            key: value
+            for key, value in os.environ.items()
+            if not key.startswith("NETWATCH_")
+        }
+        environment["NETWATCH_STARTUP_DIR"] = str(self.startup)
+
+        return subprocess.run(
+            [
+                self.powershell,
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                str(START_SCRIPT),
+                *arguments,
+            ],
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=300,
+            env=environment,
+        )
+
+    def test_conflicting_options_are_refused(self):
+        for arguments in (["-Install", "-Uninstall"], ["-Install", "-Elevate"]):
+            with self.subTest(arguments=arguments):
+                result = self.run_script(*arguments)
+
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("NetWatch could not start", result.stdout)
+
+        self.assertFalse(self.startup.exists())
+
+    def test_uninstall_without_shortcut(self):
+        result = self.run_script("-Uninstall")
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("was not set to start automatically", result.stdout)
+
+    @unittest.skipUnless(
+        sys.platform == "win32"
+        and (BASE_DIR / "venv" / "Scripts" / "python.exe").exists(),
+        "needs Windows and the virtual environment",
+    )
+    def test_shortcut_is_added_and_removed(self):
+        result = self.run_script("-Install", "-Port", "5090")
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue(self.shortcut.exists())
+
+        # Proje yolu Türkçe karakter içerebilir (ör. Masaüstü).
+        command = (
+            "[Console]::OutputEncoding = [Text.Encoding]::UTF8; "
+            "$s = (New-Object -ComObject WScript.Shell).CreateShortcut("
+            f"'{self.shortcut}'); $s.Arguments; $s.WorkingDirectory; $s.WindowStyle"
+        )
+        details = subprocess.run(
+            [self.powershell, "-NoProfile", "-NonInteractive", "-Command", command],
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+        ).stdout.splitlines()
+
+        self.assertIn("-NoBrowser -Port 5090", details[0])
+        self.assertIn("start.ps1", details[0])
+        self.assertEqual(Path(details[1]), BASE_DIR)
+        # Küçültülmüş pencere.
+        self.assertEqual(details[2], "7")
+
+        result = self.run_script("-Uninstall")
+
+        self.assertEqual(result.returncode, 0)
+        self.assertFalse(self.shortcut.exists())
 
 
 if __name__ == "__main__":

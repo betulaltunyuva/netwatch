@@ -8,6 +8,13 @@ All notable changes to NetWatch are listed here. The format follows
 
 ### Added
 
+- **Start automatically at sign-in on Windows**: `.\start.cmd -Install` adds a
+  shortcut to the Startup folder, so NetWatch starts in a minimized window
+  whenever you sign in, without administrator rights; `-Uninstall` removes it.
+  It lists, by name only, NETWATCH_* settings that are set only in the current
+  window and would not be used at sign-in, and refuses `-Elevate`, which would
+  ask for administrator rights at every sign-in.
+
 - **Alert snooze**: a **Snooze** button next to every alert silences that alert
   type from that device, every alert from the device, or the alert type from
   every device, for 1 hour, 8 hours, 1 day or 7 days. Snoozed alerts are still

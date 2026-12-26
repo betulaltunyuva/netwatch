@@ -158,4 +158,17 @@ Live network capture may require:
 
 `start.cmd` and `start.ps1` say before starting if Npcap is missing or the window has no administrator rights. With `-Elevate`, Windows asks for permission and NetWatch starts in a new window. NETWATCH_* variables set only in the current window do not reach that window, so set them for your user account instead (System Properties → Environment Variables); the script lists any it would leave behind, by name only.
 
+### Start automatically at sign-in
+
+```powershell
+.\start.cmd -Install
+```
+
+NetWatch then starts in a minimized window whenever you sign in to Windows, without opening the browser; open the dashboard at http://127.0.0.1:5000 (or the `-Port` you gave, for example `.\start.cmd -Install -Port 5050`). Close the window to stop it.
+
+- It adds a `NetWatch.lnk` shortcut to your Startup folder (`shell:startup`), so no administrator rights or scheduled task are needed, and it also appears under **Task Manager → Startup apps**. The environment is set up right away, so nothing is installed at sign-in.
+- **Settings:** the window started at sign-in sees only NETWATCH_* variables saved for your user account. `-Install` lists, by name only, any that are set only in the current window and shows the command that saves one, for example `[Environment]::SetEnvironmentVariable('NETWATCH_PUSH_URL', $env:NETWATCH_PUSH_URL, 'User')`.
+- **Capture:** `-Install` cannot be combined with `-Elevate`, because Windows would ask for administrator rights at every sign-in. Npcap's default setup lets NetWatch capture without them; if the dashboard shows Sample Data, reinstall Npcap without *Restrict Npcap driver's access to Administrators only*.
+- `.\start.cmd -Uninstall` removes the shortcut. A NetWatch that is already running keeps running until its window is closed.
+
 If packet capture cannot start (for example, Npcap is missing or permissions are insufficient), NetWatch detects the failure within one second and switches to sample data mode. If capture stops later while the application is running, the dashboard shows the error and the data mode changes to **Unavailable**.

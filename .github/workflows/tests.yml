@@ -135,6 +135,21 @@ jobs:
 
           if ((Test-Path data) -or (Test-Path logs)) { Write-Output "The start script wrote to the project folder."; exit 1 }
 
+      - name: Start automatically at sign-in
+        shell: powershell
+        env:
+          NETWATCH_STARTUP_DIR: ${{ runner.temp }}\startup
+        run: |
+          .\start.ps1 -Install -Port 5080
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+          $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:NETWATCH_STARTUP_DIR\NetWatch.lnk")
+          Write-Output "$($shortcut.TargetPath) $($shortcut.Arguments)"
+          if ($shortcut.Arguments -notmatch "-NoBrowser -Port 5080") { exit 1 }
+
+          .\start.ps1 -Uninstall
+          if (Test-Path "$env:NETWATCH_STARTUP_DIR\NetWatch.lnk") { Write-Output "The shortcut was not removed."; exit 1 }
+
   # start.sh temiz bir Ubuntu makinesinde denenir.
   start-script-linux:
     runs-on: ubuntu-latest

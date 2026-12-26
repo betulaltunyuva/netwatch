@@ -21,11 +21,22 @@
 .PARAMETER Check
     Only set up and check; do not start NetWatch.
 
+.PARAMETER Install
+    Start NetWatch automatically, in a minimized window, when you sign
+    in to Windows. Adds a shortcut to your Startup folder; no
+    administrator rights are needed.
+
+.PARAMETER Uninstall
+    Stop starting NetWatch automatically (removes the shortcut).
+
 .EXAMPLE
     .\start.ps1
 
 .EXAMPLE
     .\start.ps1 -Port 5050 -NoBrowser
+
+.EXAMPLE
+    .\start.ps1 -Install
 #>
 
 [CmdletBinding()]
@@ -37,7 +48,11 @@ param(
 
     [switch]$Elevate,
 
-    [switch]$Check
+    [switch]$Check,
+
+    [switch]$Install,
+
+    [switch]$Uninstall
 )
 
 # Windows PowerShell 5.1 ile de çalışır. Yerel komutların hata
@@ -51,6 +66,11 @@ $VenvPython = Join-Path $VenvDir "Scripts\python.exe"
 $Requirements = Join-Path $ProjectDir "requirements.txt"
 $RequirementsStamp = Join-Path $VenvDir ".netwatch-requirements"
 $MinimumPython = [version]"3.10"
+
+# Testler kısayolu geçici bir klasöre yazdırır; gerçek Başlangıç
+# klasörüne dokunulmaz.
+$StartupDir = if ($env:NETWATCH_STARTUP_DIR) { $env:NETWATCH_STARTUP_DIR } else { [Environment]::GetFolderPath("Startup") }
+$StartupShortcut = Join-Path $StartupDir "NetWatch.lnk"
 
 
 function Write-Step([string]$Text) {
@@ -187,17 +207,80 @@ function Test-Capture {
 }
 
 
-function Start-Elevated {
-    # Yalnızca bu pencerede tanımlanan değişkenler yönetici
-    # penceresine geçmez; değerleri değil yalnızca adları yazılır.
-    $local = Get-ChildItem Env: | Where-Object {
+# Yalnızca bu pencerede tanımlanan NETWATCH_* değişkenleri yeni
+# pencereye geçmez; değerleri değil yalnızca adları yazılır.
+function Get-WindowOnlyVariables {
+    return @(Get-ChildItem Env: | Where-Object {
         $_.Name -like "NETWATCH_*" -and
+        $_.Name -ne "NETWATCH_STARTUP_DIR" -and
         -not [Environment]::GetEnvironmentVariable($_.Name, "User") -and
         -not [Environment]::GetEnvironmentVariable($_.Name, "Machine")
+    } | ForEach-Object { $_.Name })
+}
+
+
+function Install-Autostart {
+    if ($Elevate) {
+        Stop-WithError ("-Install cannot be combined with -Elevate: Windows would ask for administrator " +
+            "rights at every sign-in. With Npcap's default setup, capture works without them.")
     }
 
-    foreach ($variable in $local) {
-        Write-Note "$($variable.Name) is set only in this window and will not reach the new window."
+    Set-Location $ProjectDir
+
+    # Ortam şimdi hazırlanır; oturum açılışında paket kurulmaz.
+    Initialize-Environment
+    Test-Capture
+
+    $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -NoBrowser"
+
+    if ($Port) { $arguments += " -Port $Port" }
+
+    if (-not (Test-Path $StartupDir)) {
+        New-Item -ItemType Directory -Path $StartupDir -Force | Out-Null
+    }
+
+    $shell = New-Object -ComObject WScript.Shell
+    $shortcut = $shell.CreateShortcut($StartupShortcut)
+    $shortcut.TargetPath = Join-Path $PSHOME "powershell.exe"
+    $shortcut.Arguments = $arguments
+    $shortcut.WorkingDirectory = $ProjectDir
+    # 7: küçültülmüş pencere. Görev çubuğunda görünür; kapatılınca NetWatch durur.
+    $shortcut.WindowStyle = 7
+    $shortcut.Description = "NetWatch network monitor"
+    $shortcut.Save()
+
+    $shownPort = if ($Port) { $Port } elseif ($env:NETWATCH_PORT -match "^\d+$") { $env:NETWATCH_PORT } else { 5000 }
+
+    Write-Step "NetWatch will start in a minimized window when you sign in to Windows"
+    Write-Host "    Dashboard: http://127.0.0.1:$shownPort"
+    Write-Host "    Shortcut:  $StartupShortcut"
+    Write-Host "    To stop starting it automatically: .\start.ps1 -Uninstall"
+
+    foreach ($name in Get-WindowOnlyVariables) {
+        Write-Note ("$name is set only in this window and will not be used at sign-in. Save it with: " +
+            "[Environment]::SetEnvironmentVariable('$name', `$env:$name, 'User')")
+    }
+
+    exit 0
+}
+
+
+function Uninstall-Autostart {
+    if (Test-Path $StartupShortcut) {
+        Remove-Item $StartupShortcut -Force
+        Write-Step "NetWatch will no longer start when you sign in. A running NetWatch keeps running."
+    }
+    else {
+        Write-Step "NetWatch was not set to start automatically"
+    }
+
+    exit 0
+}
+
+
+function Start-Elevated {
+    foreach ($name in Get-WindowOnlyVariables) {
+        Write-Note "$name is set only in this window and will not reach the new window."
     }
 
     $arguments = @("-NoProfile", "-NoExit", "-ExecutionPolicy", "Bypass", "-File", "`"$PSCommandPath`"")
@@ -216,6 +299,18 @@ function Start-Elevated {
     exit 0
 }
 
+
+if ($Install -and $Uninstall) {
+    Stop-WithError "Use either -Install or -Uninstall."
+}
+
+if ($Uninstall) {
+    Uninstall-Autostart
+}
+
+if ($Install) {
+    Install-Autostart
+}
 
 if ($Elevate -and -not (Test-Administrator)) {
     Start-Elevated
