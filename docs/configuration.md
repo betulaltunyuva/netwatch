@@ -146,7 +146,7 @@ The summary lists the number of alerts by severity, the most common alert types 
 ```json
 {
   "status": "ok",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "problems": [],
   "warnings": [],
   "capture": { "mode": "live", "total_packets": 54, "seconds_since_last_packet": 0.0,
