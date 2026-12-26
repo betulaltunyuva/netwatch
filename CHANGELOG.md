@@ -6,6 +6,16 @@ All notable changes to NetWatch are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Alert snooze**: a **Snooze** button next to every alert silences that alert
+  type from that device, every alert from the device, or the alert type from
+  every device, for 1 hour, 8 hours, 1 day or 7 days. Snoozed alerts are still
+  recorded and listed, but they are saved as seen and send no desktop, email
+  or phone notification. Active snoozes are listed on the Alerts page and can
+  be ended early. The database is upgraded to schema version 4 (a backup is
+  made first).
+
 ## [1.9.0] - 2026-12-25
 
 ### Added

@@ -213,10 +213,33 @@ def create_device_baselines(connection: sqlite3.Connection) -> None:
     )
 
 
+# --- 4: uyarı susturma ----------------------------------------------------
+
+
+def create_alert_snoozes(connection: sqlite3.Connection) -> None:
+    """
+    Susturulan cihaz ve uyarı türleri (snooze_manager.py). Boş
+    sütun "hepsi" demektir; until geçince susturma biter.
+    """
+
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS alert_snoozes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            source_ip TEXT,
+            alert_type TEXT,
+            until TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )
+        """
+    )
+
+
 MIGRATIONS = [
     Migration(1, "Create the NetWatch 1.0 schema", create_schema_v1),
     Migration(2, "Index unseen alerts", index_unseen_alerts),
     Migration(3, "Store learned device traffic", create_device_baselines),
+    Migration(4, "Store snoozed alerts", create_alert_snoozes),
 ]
 
 SCHEMA_VERSION = MIGRATIONS[-1].version

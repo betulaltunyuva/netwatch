@@ -258,11 +258,13 @@ test("search: empty form fields are not sent", () => {
 test("alerts: seen alerts show a label, others a button", () => {
     const page = loadScripts("alerts.js");
 
-    const seen = page.createStatusCell({ id: 1, acknowledged: true });
+    const seen = page.createStatusCell({ id: 1, acknowledged: true }).children[0];
 
     assert.equal(seen.children[0].textContent, "Seen");
+    // Görülmüş uyarı da susturulabilir.
+    assert.equal(seen.children[1].textContent, "Snooze");
 
-    const unseen = page.createStatusCell({ id: 2, acknowledged: false });
+    const unseen = page.createStatusCell({ id: 2, acknowledged: false }).children[0];
     const button = unseen.children[0];
 
     assert.equal(button.tagName, "BUTTON");
@@ -275,4 +277,36 @@ test("alerts: seen alerts show a label, others a button", () => {
     assert.equal(request.url, "/api/alerts/acknowledge");
     assert.equal(request.options.body, '{"ids":[2]}');
     assert.equal(button.disabled, true);
+});
+
+
+test("alerts: snoozes are described and requested by scope", () => {
+    const page = loadScripts("alerts.js");
+    const alert = { alert_type: "HIGH_TRAFFIC", source_ip: "192.168.1.40" };
+
+    assert.deepEqual(
+        { ...page.buildSnoozeRequest(alert, "both", "480") },
+        { source_ip: "192.168.1.40", alert_type: "HIGH_TRAFFIC", minutes: 480 }
+    );
+    assert.deepEqual(
+        { ...page.buildSnoozeRequest(alert, "device", "60") },
+        { source_ip: "192.168.1.40", alert_type: null, minutes: 60 }
+    );
+    assert.deepEqual(
+        { ...page.buildSnoozeRequest(alert, "type", "60") },
+        { source_ip: null, alert_type: "HIGH_TRAFFIC", minutes: 60 }
+    );
+
+    assert.equal(
+        page.describeSnooze({ source_ip: "192.168.1.40", alert_type: "HIGH_TRAFFIC" }),
+        "HIGH TRAFFIC alerts from 192.168.1.40"
+    );
+    assert.equal(
+        page.describeSnooze({ source_ip: "192.168.1.40", alert_type: null }),
+        "Every alert from 192.168.1.40"
+    );
+    assert.equal(
+        page.describeSnooze({ source_ip: null, alert_type: "NEW_DEVICE" }),
+        "NEW DEVICE alerts from every device"
+    );
 });

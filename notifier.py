@@ -34,6 +34,7 @@ from push import (
     describe_push_error,
     send_push,
 )
+from snooze_manager import split_snoozed
 
 logger = get_logger(__name__)
 
@@ -416,23 +417,29 @@ class AlertNotifier:
                 ).fetchone()[0]
             )
 
-            placeholders = ", ".join("?" for _ in self.severities)
-
+            # Susturulan uyarılar her düzeyde "görüldü" sayılacağı
+            # için bütün düzeyler okunur; düzey aşağıda süzülür.
             rows = connection.execute(
-                f"""
+                """
                 SELECT id, alert_type, severity, message, source_ip, created_at
                 FROM alerts
-                WHERE id > ? AND id <= ? AND severity IN ({placeholders})
+                WHERE id > ? AND id <= ?
                 ORDER BY id
-                LIMIT 500
+                LIMIT 2000
                 """,
-                [self.last_alert_id, latest, *self.severities],
+                [self.last_alert_id, latest],
             ).fetchall()
 
-        # Seçilmeyen düzeydeki uyarılar da geçilmiş sayılır.
+        # Okunamayan (sınırı aşan) uyarılar da geçilmiş sayılır;
+        # saldırı sırasında bildirim kuyruğu sonsuz büyümez.
         self.last_alert_id = latest
 
-        return [dict(row) for row in rows]
+        shown, snoozed = split_snoozed(dict(row) for row in rows)
+
+        if snoozed:
+            logger.info("%s snoozed alert(s) were not reported", len(snoozed))
+
+        return [alert for alert in shown if alert["severity"] in self.severities][:500]
 
     def check(self) -> list[dict[str, Any]]:
         """

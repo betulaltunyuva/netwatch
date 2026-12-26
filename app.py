@@ -58,6 +58,13 @@ from settings_manager import (
     save_settings,
 )
 from sniffer import NetworkMonitor
+from snooze_manager import (
+    SNOOZE_MINUTES,
+    SnoozeError,
+    create_snooze,
+    end_snooze,
+    get_active_snoozes,
+)
 
 logger = get_logger(__name__)
 
@@ -505,6 +512,54 @@ def acknowledge_alerts_api() -> Response:
     )
 
     return jsonify({"acknowledged": acknowledged, "new_alerts": get_new_alert_count()})
+
+
+@main.route("/api/alerts/snoozes")
+def snoozes_api() -> Response:
+    """Etkin uyarı susturmaları."""
+
+    return jsonify({"snoozes": get_active_snoozes(), "minutes": list(SNOOZE_MINUTES)})
+
+
+@main.post("/api/alerts/snoozes")
+def create_snooze_api() -> ResponseReturnValue:
+    """
+    Bir cihazın, bir uyarı türünün veya ikisinin uyarılarını
+    bir süre susturur.
+    """
+
+    require_local_json_request()
+
+    request_data = request.get_json(silent=True) or {}
+
+    if not isinstance(request_data, dict):
+        return jsonify({"error": "The request is not valid."}), 400
+
+    try:
+        snooze = create_snooze(
+            source_ip=request_data.get("source_ip"),
+            alert_type=request_data.get("alert_type"),
+            minutes=request_data.get("minutes"),
+        )
+
+    except SnoozeError as error:
+        return jsonify({"error": str(error)}), 400
+
+    return jsonify({"snooze": snooze, "new_alerts": get_new_alert_count()}), 201
+
+
+@main.post("/api/alerts/snoozes/end")
+def end_snooze_api() -> ResponseReturnValue:
+    """Susturmayı süresi dolmadan bitirir."""
+
+    require_local_json_request()
+
+    request_data = request.get_json(silent=True) or {}
+
+    if not isinstance(request_data, dict) or not end_snooze(request_data.get("id")):
+        return jsonify({"ended": False, "error": "The snooze was not found."}), 404
+
+    return jsonify({"ended": True})
 
 
 @main.route("/settings")

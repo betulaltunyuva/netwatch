@@ -37,7 +37,7 @@
 <td align="center" width="20%"><h2>14 / 14</h2>attacks detected<br><sub>in labeled scenarios</sub></td>
 <td align="center" width="20%"><h2>11</h2>detection rules<br><sub>including slow scans, a learning rule and new devices</sub></td>
 <td align="center" width="20%"><h2>3</h2>domain sources<br><sub>DNS · TLS SNI · HTTP</sub></td>
-<td align="center" width="20%"><h2>270</h2>automated tests<br><sub>Python and JavaScript, ~90% coverage</sub></td>
+<td align="center" width="20%"><h2>283</h2>automated tests<br><sub>Python and JavaScript, ~90% coverage</sub></td>
 <td align="center" width="20%"><h2>0</h2>cloud services<br><sub>data stays local; email alerts are optional</sub></td>
 </tr>
 </table>
@@ -124,6 +124,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 ### 🛠️ Stay in control
 - **Settings page** for thresholds, trusted devices (per rule) and data retention, applied without a restart
 - **Alert history** with filters and a "mark as seen" status; the menu shows unseen alerts
+- **Alert snooze**: silence a known false alarm from one device, of one type, or both for 1 hour to 7 days; it is still recorded but does not notify
 - **CSV and PCAP export** of packets, alerts and domain activity, ready for spreadsheets and Wireshark
 - **Automatic cleanup** of old records, then the database file is compacted
 - **Health check** at `/api/health` for scripts and monitoring tools
@@ -136,7 +137,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 ### 🧪 Built to last
 - **Separate capture process** that is restarted if it crashes
 - **Versioned database migrations** with a backup before every upgrade
-- **270 tests** (Python and JavaScript), about 90% coverage, and type checking with mypy
+- **283 tests** (Python and JavaScript), about 90% coverage, and type checking with mypy
 - **Measured performance:** 3,000 to 7,000 packets/s processing on a laptop, every page under 0.6 s with a million stored packets
 - **CI on every push:** formatting, lint, types, tests, coverage and a weekly dependency vulnerability scan
 - **Local-only by design:** Host checks, CSRF protection and a strict Content-Security-Policy
@@ -159,11 +160,11 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
     <td align="center"><b>🖥️ Network Devices</b> — device names, manufacturers and top domains</td>
   </tr>
   <tr>
-    <td width="50%"><img src="images/alerts.png" width="410" alt="Alerts page with severity, type, status and text filters, summary cards and an alert history table including a UDP scan, with Mark as Seen buttons"></td>
+    <td width="50%"><img src="images/alerts.png" width="410" alt="Alerts page with severity, type, status and text filters, summary cards and an alert history table including a UDP scan, with Mark as Seen and Snooze buttons, and an active snooze"></td>
     <td width="50%"><img src="images/settings.png" width="410" alt="Settings page with detection threshold fields including the slow scan limits, allowed ranges, trusted devices limited to some rules, the automatic cleanup period, Save and Reset buttons, and the Notifications box with the email settings and the Send Test Email button"></td>
   </tr>
   <tr>
-    <td align="center"><b>🔔 Alerts</b> — alert history with filters and seen status</td>
+    <td align="center"><b>🔔 Alerts</b> — alert history with filters, seen status and snooze</td>
     <td align="center"><b>⚙️ Settings</b> — thresholds, trusted devices per rule, data retention and a test email</td>
   </tr>
   <tr>
@@ -268,6 +269,7 @@ flowchart TB
 | `devices` | Local devices with IP and MAC address, first and last seen, packet count, and name with its source (DHCP or mDNS) |
 | `domain_visits` | One row per device, domain, and hour with the source (DNS, TLS, HTTP) and the number of hits |
 | `settings` | Detection thresholds, trusted devices, and retention period saved on the Settings page |
+| `alert_snoozes` | Snoozed devices and alert types with the time the snooze ends |
 | `device_baselines` | How many packets each device usually sends per minute, learned for unusual traffic alerts, so learning survives a restart |
 
 Packet, alert, and domain tables are indexed by time and address. The schema version is stored in the file (`PRAGMA user_version`), and the database is backed up before every upgrade. More: [Architecture](docs/architecture.md) · [Data, Upgrades and Exports](docs/data.md)
@@ -347,6 +349,7 @@ Netwatch/
 ├── detector.py             # Rule-based threat detection (ThreatDetector)
 ├── baseline.py             # Learns each device's usual traffic (unusual traffic alerts)
 ├── auth.py                 # Optional password, sign-in limits
+├── snooze_manager.py       # Alert snooze: rules, expiry, matching
 ├── notifier.py             # Desktop and email notifications for new alerts
 ├── push.py                 # Phone notifications: ntfy, Discord, Slack, JSON
 ├── domain_extractor.py     # Domains from DNS, TLS SNI, and HTTP
@@ -479,7 +482,7 @@ More: [all variables and the health check](docs/configuration.md)
 
 ```bash
 pip install -r requirements-dev.txt
-python -m unittest discover -s tests -v    # 252 Python tests
+python -m unittest discover -s tests -v    # 264 Python tests
 node --test tests/js/*.test.js             # 18 JavaScript tests (Node.js, no npm packages)
 ruff format --check . && ruff check .      # formatting and lint
 mypy                                       # type check
@@ -546,6 +549,7 @@ More: [Development](docs/development.md) — coverage, type hints, what the test
 - [x] One-command start on Windows, Linux and macOS
 - [x] New device alerts and slow scan detection
 - [x] Phone notifications (ntfy, Discord, Slack)
+- [x] Alert snooze
 - [ ] Evaluation with real recorded attack captures
 - [ ] Docker image
 

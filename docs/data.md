@@ -15,6 +15,7 @@ NetWatch stores the following packet metadata:
 It also stores:
 
 - Security alert type, severity, message, source IP, and whether it has been marked as seen
+- Snoozed devices and alert types, and when each snooze ends; ended snoozes are deleted
 - Detected device IP and MAC address
 - First-seen and last-seen timestamps
 - Packet count per device

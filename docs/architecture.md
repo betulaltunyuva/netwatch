@@ -86,6 +86,7 @@ Netwatch/
 │       └── security.yml       # pip-audit on every push and every Monday
 │
 ├── alert_manager.py           # Alert filters and seen status
+├── snooze_manager.py          # Alert snooze: which alerts are silenced and until when
 ├── app.py                     # create_app(), routes, health check, security, sign-in, live update loop
 ├── notifier.py                # New important alerts to the dashboard, by email and to the phone
 ├── push.py                    # Phone notifications: ntfy, Discord, Slack or JSON webhooks

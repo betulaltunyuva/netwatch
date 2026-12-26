@@ -55,6 +55,8 @@ python -c "from scapy.all import get_if_list; print(get_if_list())"
 
 New alerts of the chosen severity (default: **Critical**, `NETWATCH_NOTIFY_SEVERITY` = `LOW`, `MEDIUM`, `HIGH` or `CRITICAL`) can be reported in three ways. Alerts that existed before NetWatch started are not reported.
 
+**Snooze** a known false alarm, such as high traffic during a nightly backup, with the **Snooze** button next to an alert on the Alerts page. Choose this alert type from this device, every alert from the device, or this alert type from every device, for 1 hour, 8 hours, 1 day or 7 days. Snoozed alerts are still recorded and listed, but they are saved as seen and send no desktop, email or phone notification. Active snoozes are listed on the Alerts page and can be ended early; snoozing also marks matching unseen alerts as seen.
+
 ### Desktop notifications
 
 Click **Turn On Desktop Notifications** in the Alerts box of the Live Dashboard and allow notifications in the browser. New alerts then appear as notifications of the operating system (Windows, macOS, Linux) while the dashboard tab is open, even in the background. At most three are shown at once.

@@ -228,6 +228,23 @@
 
         </div>
 
+        <!-- Etkin susturmalar -->
+        <div class="search-panel snooze-panel">
+
+            <h2>Snoozed Alerts</h2>
+
+            <p class="section-description">
+                Snoozed alerts are still recorded and listed below, but
+                they are saved as seen and send no desktop, email or
+                phone notification.
+            </p>
+
+            <ul id="snooze-list" class="snooze-list">
+                <li>Loading snoozes...</li>
+            </ul>
+
+        </div>
+
         <!-- Uyarı listesi -->
         <div class="top-sources-box">
 
@@ -299,10 +316,71 @@
                 alert is a signal to look closer, not proof of an
                 attack. Mark alerts as seen once you have checked
                 them; older alerts are removed by the retention
-                setting.
+                setting. Snooze a known false alarm, such as high
+                traffic during a nightly backup, so it does not
+                notify you again for a while.
             </p>
 
         </div>
+
+        <!-- Susturma penceresi -->
+        <dialog id="snooze-dialog" class="snooze-dialog" aria-labelledby="snooze-title">
+
+            <form id="snooze-form">
+
+                <h2 id="snooze-title">Snooze Alerts</h2>
+
+                <fieldset class="snooze-scope">
+
+                    <legend>Which alerts</legend>
+
+                    <label>
+                        <input type="radio" name="scope" value="both" checked>
+                        <span id="snooze-scope-both">This alert type from this device</span>
+                    </label>
+
+                    <label>
+                        <input type="radio" name="scope" value="device">
+                        <span id="snooze-scope-device">Every alert from this device</span>
+                    </label>
+
+                    <label>
+                        <input type="radio" name="scope" value="type">
+                        <span id="snooze-scope-type">This alert type from every device</span>
+                    </label>
+
+                </fieldset>
+
+                <div class="form-group">
+
+                    <label for="snooze-minutes">For</label>
+
+                    <select id="snooze-minutes" name="minutes">
+                        <option value="60">1 hour</option>
+                        <option value="480">8 hours</option>
+                        <option value="1440">1 day</option>
+                        <option value="10080">7 days</option>
+                    </select>
+
+                </div>
+
+                <p id="snooze-error" class="settings-message is-error" role="alert"></p>
+
+                <div class="form-actions">
+
+                    <button type="submit" class="primary-button">
+                        Snooze
+                    </button>
+
+                    <button type="button" class="secondary-button" id="snooze-cancel">
+                        Cancel
+                    </button>
+
+                </div>
+
+            </form>
+
+        </dialog>
 
     </div>
 

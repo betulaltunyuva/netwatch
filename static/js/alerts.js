@@ -7,6 +7,9 @@ let selectedMinutes = 1440;
 // Tablo yenilenirken kullanıcının seçtiği tür korunur.
 let selectedType = "";
 
+// Susturma penceresinin açıldığı uyarı.
+let snoozeTarget = null;
+
 
 /*
  * Özet kartlarını günceller.
@@ -58,11 +61,31 @@ function updateTypeOptions(alertTypes) {
 
 
 /*
- * Uyarının durumunu ve "görüldü" düğmesini oluşturur.
+ * Uyarının durumunu, "görüldü" ve "sustur" düğmelerini oluşturur.
  */
 function createStatusCell(alert) {
 
     const cell = document.createElement("td");
+    const actions = document.createElement("div");
+
+    actions.className = "alert-actions";
+    actions.appendChild(createSeenControl(alert));
+
+    const snoozeButton = document.createElement("button");
+
+    snoozeButton.type = "button";
+    snoozeButton.className = "table-button";
+    snoozeButton.textContent = "Snooze";
+    snoozeButton.addEventListener("click", () => openSnoozeDialog(alert));
+
+    actions.appendChild(snoozeButton);
+    cell.appendChild(actions);
+
+    return cell;
+}
+
+
+function createSeenControl(alert) {
 
     if (alert.acknowledged) {
 
@@ -71,9 +94,7 @@ function createStatusCell(alert) {
         label.className = "alert-status alert-status-seen";
         label.textContent = "Seen";
 
-        cell.appendChild(label);
-
-        return cell;
+        return label;
     }
 
     const button = document.createElement("button");
@@ -102,9 +123,171 @@ function createStatusCell(alert) {
         }
     });
 
-    cell.appendChild(button);
+    return button;
+}
 
-    return cell;
+
+function formatAlertType(alertType) {
+
+    return alertType.replaceAll("_", " ");
+}
+
+
+/*
+ * Susturmanın neyi kapsadığını okunabilir metne çevirir.
+ */
+function describeSnooze(snooze) {
+
+    if (snooze.source_ip && snooze.alert_type) {
+        return formatAlertType(snooze.alert_type) + " alerts from " + snooze.source_ip;
+    }
+
+    if (snooze.source_ip) {
+        return "Every alert from " + snooze.source_ip;
+    }
+
+    return formatAlertType(snooze.alert_type) + " alerts from every device";
+}
+
+
+/*
+ * Seçilen kapsama göre gönderilecek susturma isteği.
+ */
+function buildSnoozeRequest(alert, scope, minutes) {
+
+    return {
+        source_ip: scope === "type" ? null : alert.source_ip,
+        alert_type: scope === "device" ? null : alert.alert_type,
+        minutes: Number(minutes)
+    };
+}
+
+
+function openSnoozeDialog(alert) {
+
+    snoozeTarget = alert;
+
+    const type = formatAlertType(alert.alert_type);
+    const device = alert.source_ip;
+
+    document.getElementById("snooze-scope-both").textContent =
+        type + " alerts from " + device;
+    document.getElementById("snooze-scope-device").textContent =
+        "Every alert from " + device;
+    document.getElementById("snooze-scope-type").textContent =
+        type + " alerts from every device";
+
+    // Kaynak IP'si olmayan uyarılar yalnızca türüne göre susturulabilir.
+    document.querySelectorAll(".snooze-scope label").forEach((label) => {
+        const input = label.querySelector("input");
+        const unavailable = !device && input.value !== "type";
+
+        label.classList.toggle("is-unavailable", unavailable);
+        input.disabled = unavailable;
+        input.checked = device ? input.value === "both" : input.value === "type";
+    });
+
+    document.getElementById("snooze-error").textContent = "";
+    document.getElementById("snooze-dialog").showModal();
+}
+
+
+async function submitSnooze(event) {
+
+    event.preventDefault();
+
+    const form = event.currentTarget;
+    const error = document.getElementById("snooze-error");
+    const scope = form.querySelector("input[name='scope']:checked");
+
+    if (!snoozeTarget || !scope) {
+        return;
+    }
+
+    try {
+        const response = await fetch("/api/alerts/snoozes", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(buildSnoozeRequest(
+                snoozeTarget,
+                scope.value,
+                document.getElementById("snooze-minutes").value
+            ))
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            error.textContent = result.error || "The alerts could not be snoozed.";
+            return;
+        }
+
+        document.getElementById("snooze-dialog").close();
+        updateNavigationAlertCount(result.new_alerts);
+        loadSnoozes();
+        loadAlerts();
+
+    } catch (requestError) {
+        error.textContent = "The alerts could not be snoozed.";
+        console.error(requestError);
+    }
+}
+
+
+/*
+ * Etkin susturmaları listeler.
+ */
+async function loadSnoozes() {
+
+    const list = document.getElementById("snooze-list");
+
+    try {
+        const data = await fetchJson("/api/alerts/snoozes");
+
+        if (data.snoozes.length === 0) {
+            const empty = document.createElement("li");
+            empty.textContent = "No alerts are snoozed.";
+            list.replaceChildren(empty);
+            return;
+        }
+
+        list.replaceChildren(...data.snoozes.map((snooze) => {
+
+            const item = document.createElement("li");
+            const text = document.createElement("span");
+            const until = document.createElement("span");
+            const button = document.createElement("button");
+
+            text.textContent = describeSnooze(snooze) + " ";
+            until.className = "snooze-until";
+            until.textContent = "until " + snooze.until;
+            text.appendChild(until);
+
+            button.type = "button";
+            button.className = "table-button";
+            button.textContent = "End Snooze";
+            button.addEventListener("click", async () => {
+                button.disabled = true;
+
+                try {
+                    await postJson("/api/alerts/snoozes/end", { id: snooze.id });
+                } catch (error) {
+                    console.error(error);
+                }
+
+                loadSnoozes();
+            });
+
+            item.appendChild(text);
+            item.appendChild(button);
+
+            return item;
+        }));
+
+    } catch (error) {
+        list.replaceChildren();
+        console.error(error);
+    }
 }
 
 
@@ -168,7 +351,7 @@ function updateAlertTable(data) {
 
         row.appendChild(timeCell);
         row.appendChild(severityCell);
-        const typeCell = createCell(alert.alert_type.replaceAll("_", " "));
+        const typeCell = createCell(formatAlertType(alert.alert_type));
         typeCell.classList.add("word-cell");
 
         row.appendChild(typeCell);
@@ -281,14 +464,25 @@ document.getElementById(
 });
 
 
+document
+    .getElementById("snooze-form")
+    .addEventListener("submit", submitSnooze);
+
+document
+    .getElementById("snooze-cancel")
+    .addEventListener("click", () => document.getElementById("snooze-dialog").close());
+
+
 loadAlerts();
+loadSnoozes();
 
 
 /*
- * Listeyi her 10 saniyede yeniler.
+ * Listeyi her 10 saniyede yeniler; biten susturmalar listeden düşer.
  */
 setInterval(() => {
 
     loadAlerts();
+    loadSnoozes();
 
 }, 10000);
