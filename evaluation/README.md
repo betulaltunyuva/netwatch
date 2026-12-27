@@ -25,6 +25,9 @@ python -m evaluation.evaluate --write-pcaps evaluation/pcaps
 # Run your own capture through the rules
 python -m evaluation.evaluate --replay capture.pcap
 python -m evaluation.evaluate --replay capture.pcap --trusted 192.168.1.5
+
+# Leave out the slower run with all normal traffic at once (about 5 minutes)
+python -m evaluation.evaluate --skip-mixed
 ```
 
 Nothing is written to the database and no packet is sent to the network.
@@ -59,8 +62,11 @@ a fixed seed, so every run gives the same numbers.
 - The traffic is **modeled, not recorded**. It follows the documented
   behavior of each tool, but real networks are noisier. Use `--replay` with
   your own captures to check your network.
-- Each scenario runs alone. In a real capture the same rules see everything
-  at once; a busy device may cross a threshold that no single scenario does.
+- Each scenario first runs alone. **Everything at Once** in the results then
+  replays all normal scenarios on one timeline and each attack inside them, so
+  a busy device that would cross a threshold only together with other traffic
+  shows up there. It is still modeled traffic, at the busiest moment of a
+  modeled evening, not a recording.
 - Results are for the **default thresholds**. Changing them on the Settings
   page moves the balance between missed attacks and false alarms.
 - 27 scenarios are a small sample. They are chosen to cover each rule and the
@@ -70,6 +76,7 @@ a fixed seed, so every run gives the same numbers.
 
 | Scenario | Why | What you can do |
 |---|---|---|
+| Very slow host discovery, inside busy traffic | 35 of the 60 addresses it probes are live devices that the router refreshes with ARP, so they answer. The slow sweep rule counts only addresses that do not answer, which keeps the router's own refreshes from looking like a sweep; 25 unanswered addresses stay below the limit of 30. A slow sweep of the whole subnet in the same traffic is caught after 99 seconds. | Lower **Unanswered local addresses for a slow sweep** on the Settings page if attackers on your network may target known devices slowly; expect more alarms from devices that check many neighbors. |
 | Pi-hole at a busy hour, default settings | 15 DNS queries per second is above the 10 per second limit, and it is real traffic. | Add the Pi-hole to **Trusted Devices** for the DNS rule only (`192.168.1.5 dns`). The next row of the results shows that this removes the alarm, while scans and floods from the Pi-hole are still reported. |
 
 ## What the First Measurement Changed

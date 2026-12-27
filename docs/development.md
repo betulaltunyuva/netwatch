@@ -19,7 +19,7 @@ python -m unittest discover -s tests -v
 Expected result:
 
 ```text
-Ran 280 tests
+Ran 284 tests
 
 OK
 ```
@@ -84,7 +84,7 @@ Coverage includes the code that runs in the capture child process (`concurrency 
 | Password | Pages redirect and the API answers 401 without sign-in, health check and static files stay open, sign-in and sign-out, wrong passwords and the one-minute lock, sign-in from other sites and with `Origin: null` rejected, `HttpOnly` and `SameSite=Strict` cookie, live updates refused before sign-in, everything open without a password |
 | Benchmark | The performance script runs on a small database and reports every measurement; generated packets are in capture order |
 | Threat detection | TCP and UDP port scans (without false alarms from DNS replies or many servers), slow port scans and slow sweeps (one alert per 30 ports or addresses, answered devices not counted, fast scans not reported twice, state cleaned up), network sweeps with ARP, ICMP, TCP and UDP probes (not replies, internet or broadcast addresses, or ARP probes), SYN floods from one or spoofed sources, ICMP floods without counting replies, DNS traffic, ARP spoofing, trusted devices (all rules or only some: a Pi-hole trusted for DNS is still reported for scans), parsing and writing back trusted device rules, thresholds from environment variables, memory cleanup |
-| Detection accuracy | Every evaluation scenario has its expected result, attacks raise only the expected alert, saved PCAPs replay with the same alerts |
+| Detection accuracy | Every evaluation scenario has its expected result, attacks raise only the expected alert, saved PCAPs replay with the same alerts; all normal traffic at once raises no alarm, and a fast attack and the known miss behave as published inside it |
 | Packet search | Port, protocol, IP and time filters, whole-minute time ranges, invalid values ignored, values passed as SQL parameters |
 | Packet capture | Sample mode, batch database writes, capture failure detection, malformed packets, IPv6 and ICMPv6 processing, ICMP replies and errors, detection by capture time, ARP alerts, collecting domains and device names |
 | Domain visibility | Domain validation, TLS SNI parsing, split ClientHello reassembly, HTTP Host header, DNS queries, aggregation, filters, cleanup, domain CSV export (one row per device and domain, time range, formula-safe device names) |

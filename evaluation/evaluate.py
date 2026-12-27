@@ -22,7 +22,13 @@ from pathlib import Path
 from typing import Any
 
 from detector import ThreatDetector, parse_trusted_devices
-from evaluation.scenarios import SCENARIOS, START_TIME, Scenario
+from evaluation.scenarios import (
+    BACKGROUND,
+    MIXED_SCENARIOS,
+    SCENARIOS,
+    START_TIME,
+    Scenario,
+)
 from sniffer import NetworkMonitor
 
 # Rastgele değerlerin tohumu; sonuçlar her seferinde aynıdır.
@@ -187,6 +193,14 @@ def run_all(scenarios: Iterable[Scenario] = SCENARIOS) -> list[ScenarioResult]:
     return [run_scenario(scenario) for scenario in scenarios]
 
 
+def run_mixed(
+    scenarios: Iterable[Scenario] = MIXED_SCENARIOS,
+) -> list[ScenarioResult]:
+    """Bütün normal trafik aynı anda, saldırılar da onun içinde."""
+
+    return [run_scenario(scenario) for scenario in scenarios]
+
+
 def describe_alerts(alerts: list[DetectedAlert]) -> str:
     if not alerts:
         return "—"
@@ -202,7 +216,14 @@ def describe_alerts(alerts: list[DetectedAlert]) -> str:
     )
 
 
-def build_report(results: list[ScenarioResult]) -> str:
+def format_time(result: ScenarioResult) -> str:
+    seconds = result.time_to_detect
+    return f"{seconds:.2f} s" if seconds is not None else "—"
+
+
+def build_report(
+    results: list[ScenarioResult], mixed: list[ScenarioResult] | None = None
+) -> str:
     """Sonuçları Markdown tablosu olarak döndürür."""
 
     attacks = [result for result in results if result.scenario.kind == "attack"]
@@ -210,6 +231,10 @@ def build_report(results: list[ScenarioResult]) -> str:
 
     detected = sum(result.detected for result in attacks)
     false_alarm_scenarios = sum(bool(result.alerts) for result in benign)
+
+    mixed = mixed or []
+    mixed_attacks = [result for result in mixed if result.scenario.kind == "attack"]
+    mixed_background = [result for result in mixed if result.scenario.kind == "benign"]
 
     lines = [
         "# NetWatch Detection Evaluation",
@@ -228,6 +253,17 @@ def build_report(results: list[ScenarioResult]) -> str:
         f"| Attacks detected | **{detected} / {len(attacks)}** |",
         f"| Normal scenarios with a false alarm | **{false_alarm_scenarios} / "
         f"{len(benign)}** |",
+    ]
+
+    if mixed:
+        lines += [
+            f"| Attacks detected inside busy normal traffic | "
+            f"**{sum(r.detected for r in mixed_attacks)} / {len(mixed_attacks)}** |",
+            f"| False alarms when all normal traffic runs at once | "
+            f"**{sum(len(r.alerts) for r in mixed_background)}** |",
+        ]
+
+    lines += [
         "",
         "## Attacks",
         "",
@@ -237,11 +273,7 @@ def build_report(results: list[ScenarioResult]) -> str:
 
     for result in attacks:
         scenario = result.scenario
-        time_text = (
-            f"{result.time_to_detect:.2f} s"
-            if result.time_to_detect is not None
-            else "—"
-        )
+        time_text = format_time(result)
         lines.append(
             f"| {scenario.name} | {scenario.description} | "
             f"`{scenario.expected_alert}` | {'✅ Yes' if result.detected else '❌ No'} "
@@ -264,7 +296,62 @@ def build_report(results: list[ScenarioResult]) -> str:
             f"{describe_alerts(result.alerts)} |"
         )
 
+    if mixed:
+        lines += build_mixed_section(results, mixed_background, mixed_attacks)
+
     return "\n".join(lines) + "\n"
+
+
+def build_mixed_section(
+    results: list[ScenarioResult],
+    background: list[ScenarioResult],
+    attacks: list[ScenarioResult],
+) -> list[str]:
+    """Hepsi aynı anda: tablo satırları."""
+
+    alone = {result.scenario.key: result for result in results}
+    packets = background[0].packet_count if background else 0
+    minutes = background[0].duration / 60 if background else 0
+
+    lines = [
+        "",
+        "## Everything at Once",
+        "",
+        f"A real network does not take turns. Here the {len(BACKGROUND)} normal "
+        f"scenarios above run on one timeline ({packets:,} packets over "
+        f"{minutes:.0f} minutes, the Pi-hole trusted for DNS as recommended), and "
+        "each attack is replayed inside that traffic, so the same devices browse, "
+        "stream, download and get attacked at the same time.",
+        "",
+    ]
+
+    for result in background:
+        lines.append(
+            f"**{result.scenario.name}:** "
+            + (
+                "✅ no alerts."
+                if not result.alerts
+                else f"⚠️ {describe_alerts(result.alerts)}."
+            )
+        )
+
+    lines += [
+        "",
+        "| Attack | Detected in busy traffic | Time to detect | Alone | Other alerts |",
+        "|---|---|---|---|---|",
+    ]
+
+    for result in attacks:
+        key = result.scenario.key.removesuffix("-in-busy-home")
+        alone_result = alone.get(key)
+        lines.append(
+            f"| {result.scenario.name} | "
+            f"{'✅ Yes' if result.detected else '❌ No'} | {format_time(result)} | "
+            f"{format_time(alone_result) if alone_result else '—'} | "
+            f"{describe_alerts(result.unexpected_alerts)} |"
+        )
+
+    return lines
 
 
 def write_pcaps(directory: Path, keys: Collection[str] | None = None) -> None:
@@ -299,6 +386,11 @@ def main(argv: list[str] | None = None) -> int:
         metavar="IP",
         help="trusted devices to use with --replay",
     )
+    parser.add_argument(
+        "--skip-mixed",
+        action="store_true",
+        help="skip the slower run with all normal traffic at once",
+    )
     arguments = parser.parse_args(argv)
 
     # Windows konsolu varsayılan olarak UTF-8 kullanmayabilir.
@@ -320,7 +412,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     results = run_all()
-    report = build_report(results)
+    # Hepsi aynı anda ölçümü birkaç dakika sürer.
+    mixed = [] if arguments.skip_mixed else run_mixed()
+    report = build_report(results, mixed)
 
     print(report)
 

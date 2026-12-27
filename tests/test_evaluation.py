@@ -1,7 +1,13 @@
 import unittest
 
-from evaluation.evaluate import build_report, replay_pcap, run_all, write_pcaps
-from evaluation.scenarios import SCENARIOS
+from evaluation.evaluate import (
+    build_report,
+    replay_pcap,
+    run_all,
+    run_mixed,
+    write_pcaps,
+)
+from evaluation.scenarios import BACKGROUND, BUSY_HOME, MIXED_SCENARIOS, SCENARIOS
 from tests.support import make_temporary_directory
 
 # Ölçümün bilinen ve README'de anlatılan zayıf noktaları.
@@ -70,6 +76,60 @@ class DetectionEvaluationTests(unittest.TestCase):
         keys = [scenario.key for scenario in SCENARIOS]
 
         self.assertEqual(len(keys), len(set(keys)))
+
+
+# Yoğun trafik içinde bilinen kaçırma (evaluation/README.md).
+MIXED_KNOWN_MISSES = {"slow-arp-sweep-in-busy-home"}
+
+
+class MixedTrafficTests(unittest.TestCase):
+    """
+    Hepsi aynı anda ölçümü birkaç dakika sürer; burada normal
+    trafik, bir hızlı saldırı ve bilinen kaçırma denenir.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        keys = {"busy-home", "nmap-syn-scan-in-busy-home", *MIXED_KNOWN_MISSES}
+        cls.scenarios = [s for s in MIXED_SCENARIOS if s.key in keys]
+        cls.results = {r.scenario.key: r for r in run_mixed(cls.scenarios)}
+
+    def test_all_normal_traffic_at_once_raises_no_alarm(self):
+        result = self.results["busy-home"]
+
+        self.assertGreater(result.packet_count, 15000)
+        self.assertEqual(result.alerts, [])
+
+    def test_attacks_inside_busy_traffic(self):
+        for key, result in self.results.items():
+            if result.scenario.kind != "attack":
+                continue
+
+            with self.subTest(scenario=key):
+                self.assertEqual(result.detected, key not in MIXED_KNOWN_MISSES)
+                self.assertEqual(result.unexpected_alerts, [])
+
+    def test_every_attack_has_a_busy_version(self):
+        attacks = [s for s in SCENARIOS if s.kind == "attack"]
+
+        self.assertEqual(len(MIXED_SCENARIOS), len(attacks) + 1)
+        self.assertIs(MIXED_SCENARIOS[0], BUSY_HOME)
+        # Pi-hole önerilen ayarla, yalnızca DNS için güvenilir olarak girer.
+        keys = {scenario.key for scenario in BACKGROUND}
+
+        self.assertNotIn("pihole-peak", keys)
+        self.assertIn("pihole-peak-trusted", keys)
+        self.assertEqual(BUSY_HOME.trusted_ips, ("192.168.1.5 dns",))
+
+    def test_report_has_the_busy_section(self):
+        alone = run_all([s for s in SCENARIOS if s.key == "nmap-syn-scan"])
+        report = build_report(alone, list(self.results.values()))
+
+        self.assertIn("## Everything at Once", report)
+        self.assertIn("Attacks detected inside busy normal traffic | **1 / 2**", report)
+        self.assertIn(
+            "False alarms when all normal traffic runs at once | **0**", report
+        )
 
 
 if __name__ == "__main__":

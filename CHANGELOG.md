@@ -6,6 +6,21 @@ All notable changes to NetWatch are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Evaluation with all traffic at once**: the detection results now also
+  replay every normal scenario on one timeline (18,711 packets over 66
+  minutes) and each attack inside it. There are no false alarms, and 13 of 14
+  attacks are caught as fast as alone. The very slow host discovery is missed
+  when most addresses it probes are live devices that answer; this is listed
+  as a known miss with the setting that changes it. `--skip-mixed` leaves out
+  this slower run.
+
+### Documentation
+
+- Limitations explain why the dashboard uses the development web server and
+  how to measure false alarms on your own network with `--replay`.
+
 ## [1.10.0] - 2026-12-26
 
 ### Added

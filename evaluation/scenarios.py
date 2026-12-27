@@ -837,3 +837,73 @@ SCENARIOS = [
              "A quiet hour, then 1,500 packets out, 750 in within a minute",
              None, None, build_cloud_backup),
 ]  # fmt: skip
+
+
+# --- Hepsi aynı anda ---------------------------------------------------------
+#
+# Yukarıdaki senaryolar tek başına oynatılır. Gerçek bir ağda kurallar
+# her şeyi aynı anda görür: aynı dizüstü bilgisayar hem web'de gezinir
+# hem video izler, aynı saatte güncelleme indirir. Bu bölüm bütün normal
+# trafiği tek bir zaman çizgisinde birleştirir ve her saldırıyı bu
+# gürültünün içine yerleştirir.
+
+# Önerilen ayarla: Pi-hole yalnızca DNS kuralı için güvenilir.
+BACKGROUND = [
+    scenario
+    for scenario in SCENARIOS
+    if scenario.kind == "benign" and scenario.key != "pihole-peak"
+]
+
+BACKGROUND_TRUSTED = tuple(
+    sorted({entry for scenario in BACKGROUND for entry in scenario.trusted_ips})
+)
+
+
+def merge_scenarios(scenarios: list[Scenario], rng: random.Random) -> list[Packet]:
+    """Senaryoların paketlerini zaman sırasına göre birleştirir."""
+
+    packets: list[Packet] = []
+
+    for scenario in scenarios:
+        # Her senaryo kendi tohumuyla üretilir; sıra değişse de aynı paketler.
+        packets.extend(scenario.build(random.Random(rng.random())))
+
+    return sorted(packets, key=lambda packet: float(packet.time))
+
+
+def build_busy_home(rng: random.Random) -> list[Packet]:
+    return merge_scenarios(BACKGROUND, rng)
+
+
+BUSY_HOME = Scenario(
+    "busy-home",
+    "Every normal scenario at once",
+    "benign",
+    f"{len(BACKGROUND)} normal scenarios on one timeline, the Pi-hole trusted for DNS",
+    None,
+    None,
+    build_busy_home,
+    trusted_ips=BACKGROUND_TRUSTED,
+)
+
+
+def in_busy_home(attack: Scenario) -> Scenario:
+    """Saldırıyı bütün normal trafiğin içine yerleştirir."""
+
+    return Scenario(
+        f"{attack.key}-in-busy-home",
+        attack.name,
+        "attack",
+        attack.description,
+        attack.expected_alert,
+        attack.expected_source,
+        lambda rng: merge_scenarios([*BACKGROUND, attack], rng),
+        trusted_ips=tuple(sorted({*BACKGROUND_TRUSTED, *attack.trusted_ips})),
+        attack_start=attack.attack_start,
+    )
+
+
+MIXED_SCENARIOS = [
+    BUSY_HOME,
+    *(in_busy_home(scenario) for scenario in SCENARIOS if scenario.kind == "attack"),
+]
