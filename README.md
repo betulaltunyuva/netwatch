@@ -162,7 +162,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
   </tr>
   <tr>
     <td width="50%"><img src="images/alerts.png" width="410" alt="Alerts page with severity, type, status and text filters, summary cards and an alert history table including a UDP scan, with Mark as Seen and Snooze buttons, and an active snooze"></td>
-    <td width="50%"><img src="images/settings.png" width="410" alt="Settings page with detection threshold fields including the slow scan limits, allowed ranges, trusted devices limited to some rules, the automatic cleanup period, Save and Reset buttons, and the Notifications box with the email settings and the Send Test Email button"></td>
+    <td width="50%"><img src="images/settings.png" width="410" alt="Settings page with detection threshold fields including the slow scan limits, allowed ranges, trusted devices limited to some rules, the automatic cleanup period, Save and Reset buttons, and the Notifications box with the alert level, email server, recipients and daily summary time form, a note that the password stays in an environment variable, and the test buttons"></td>
   </tr>
   <tr>
     <td align="center"><b>🔔 Alerts</b> — alert history with filters, seen status and snooze</td>

@@ -1228,6 +1228,18 @@ h1 {
     margin-top: 12px;
 }
 
+.notification-form > .setting-meta {
+    margin: 14px 0;
+}
+
+.notification-form > .setting-meta:first-child {
+    margin-top: 0;
+}
+
+.notification-panel > .setting-meta {
+    margin-top: 16px;
+}
+
 .notification-list {
     margin: 0 0 6px;
     padding-left: 20px;
