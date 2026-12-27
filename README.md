@@ -350,7 +350,8 @@ Netwatch/
 ├── routes/                 # Pages and API: traffic, alerts, settings, data, health, sign-in
 ├── live.py                 # Live update loop: saves records, sends updates and notifications
 ├── capture_process.py      # Runs packet capture in its own process
-├── sniffer.py              # Packet capture and live statistics (NetworkMonitor)
+├── sniffer.py              # Packet capture (NetworkMonitor)
+├── capture/                # Its parts: saving records in batches, health and live statistics
 ├── detector.py             # Rule-based threat detection (ThreatDetector)
 ├── detection/              # The rules: scans, floods and unusual traffic, ARP spoofing
 ├── trusted_devices.py      # Trusted devices and the rules they may break

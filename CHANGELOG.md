@@ -40,6 +40,9 @@ All notable changes to NetWatch are listed here. The format follows
   `ThreatDetector.analyze_packet()`; the rules moved to the `detection/`
   package (scans, floods and unusual traffic, ARP) and the trusted device list
   to `trusted_devices.py`. The evaluation report is identical before and after.
+- **Packet capture is split too**: `sniffer.py` captures and analyzes packets;
+  saving records in batches and the health and dashboard summaries moved to the
+  `capture/` package.
 
 ### Fixed
 

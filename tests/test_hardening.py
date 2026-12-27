@@ -105,7 +105,7 @@ class CaptureThreadTests(unittest.TestCase):
     def test_track_device_does_not_write_to_database(self):
         monitor = NetworkMonitor()
 
-        with patch("sniffer.save_devices") as save_devices_mock:
+        with patch("capture.records.save_devices") as save_devices_mock:
             monitor.track_device(
                 "192.168.1.30",
                 "3C:22:FB:00:00:02",
@@ -115,8 +115,8 @@ class CaptureThreadTests(unittest.TestCase):
             save_devices_mock.assert_not_called()
 
             with (
-                patch("sniffer.save_packets"),
-                patch("sniffer.find_new_devices", return_value=[]),
+                patch("capture.records.save_packets"),
+                patch("capture.records.find_new_devices", return_value=[]),
             ):
                 monitor.flush_database(force=True)
 
@@ -133,7 +133,7 @@ class CaptureThreadTests(unittest.TestCase):
 
         monitor.pending_packets = [{"id": number} for number in range(25)]
 
-        with patch("sniffer.save_packets", side_effect=OSError("disk full")):
+        with patch("capture.records.save_packets", side_effect=OSError("disk full")):
             monitor.flush_database(force=True)
 
         self.assertEqual(len(monitor.pending_packets), 10)

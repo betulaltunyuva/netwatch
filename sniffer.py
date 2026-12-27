@@ -1,27 +1,23 @@
-from collections import Counter, deque
+"""
+Canlı paket yakalama.
+
+NetworkMonitor paketleri Scapy ile yakalar, tespit kurallarına verir
+ve sayaçları günceller. Kayıtların veritabanına yazılması ve durum
+özeti capture/ paketindedir.
+"""
+
+from collections import Counter
 from collections.abc import Mapping
 from datetime import datetime
-from threading import Lock
-from time import monotonic, time
+from time import time
 from typing import Any
 
-from database import (
-    load_device_baselines,
-    save_alerts,
-    save_device_baselines,
-    save_packets,
-)
-from detector import Alert, ThreatDetector, parse_trusted_devices
+from capture.packets import get_packet_time, is_icmp_packet, is_icmp_response
+from capture.records import RecordWriter
+from capture.status import MonitorStatus
+from detector import ThreatDetector, parse_trusted_devices
 from device_identity import extract_hostnames
-from device_manager import (
-    create_new_device_alert,
-    find_new_devices,
-    is_local_ip,
-    save_device_hostnames,
-    save_devices,
-)
-from domain_extractor import DomainExtractor
-from domain_manager import get_period_start, save_domain_visits
+from domain_manager import get_period_start
 from logger import get_logger
 
 logger = get_logger(__name__)
@@ -31,7 +27,7 @@ try:
     # scapy.all bütün protokol katmanlarını yükler (paketlerin tam
     # çözümlenmesi için); sınıflar tanımlandıkları modüllerden alınır.
     import scapy.all  # noqa: F401
-    from scapy.layers.inet import ICMP, IP, TCP, UDP
+    from scapy.layers.inet import IP, TCP, UDP
     from scapy.layers.inet6 import IPv6
     from scapy.layers.l2 import ARP, Ether
     from scapy.sendrecv import AsyncSniffer
@@ -44,7 +40,7 @@ except Exception as error:
     SCAPY_IMPORT_ERROR = str(error)
 
 
-class NetworkMonitor:
+class NetworkMonitor(RecordWriter, MonitorStatus):
     """
     Ağ paketlerini arka planda yakalar.
 
@@ -52,113 +48,6 @@ class NetworkMonitor:
     cihazları takip eder ve PCAP dışa aktarımı için
     ham paketleri bellekte tutar.
     """
-
-    DEVICE_UPDATE_INTERVAL = 10
-    RAW_PACKET_BUFFER_SIZE = 5000
-
-    # Veritabanına uzun süre yazılamazsa bekleyen kayıtlar
-    # belleği doldurmasın diye en eski kayıtlar atılır.
-    MAX_PENDING_PACKETS = 50000
-    MAX_PENDING_ALERTS = 5000
-
-    # Paketler veritabanına tek tek değil, en geç her saniye
-    # ya da 1.000 paket birikince toplu olarak kaydedilir. Her
-    # kayıtta bağlantı açılıp kapandığı için küçük gruplar yavaştır:
-    # 100'lük gruplar saniyede ~2.600, 1.000'lik gruplar ~13.000
-    # paket yazar (docs/performance.md).
-    DATABASE_BATCH_SIZE = 1000
-    DATABASE_FLUSH_INTERVAL = 1
-
-    # Öğrenilmiş cihaz trafiği bu aralıkla kaydedilir (saniye).
-    BASELINE_SAVE_INTERVAL = 60
-
-    # Yakalama başladıktan sonra hata kontrolü
-    # için beklenecek süre (saniye).
-    CAPTURE_STARTUP_CHECK = 1
-
-    def __init__(
-        self,
-        interface: str | None = None,
-        detector: ThreatDetector | None = None,
-        new_device_alerts: bool = True,
-    ) -> None:
-        self.lock = Lock()
-
-        # Ağa daha önce görülmemiş bir cihaz katılınca uyarı verilir.
-        self.new_device_alerts = new_device_alerts
-
-        # Dinlenecek ağ arayüzü. Boş bırakılırsa
-        # Scapy varsayılan arayüzü kullanır.
-        self.interface = interface or None
-
-        # Her monitörün kendi saldırı tespit nesnesi vardır;
-        # ayarlar sayfası aynı nesneyi değiştirir.
-        self.detector = detector if detector is not None else ThreatDetector()
-
-        self.sniffer: AsyncSniffer | None = None
-        self.running = False
-        self.sample_mode = False
-
-        self.capture_error: str | None = None
-        self.database_error: str | None = None
-        self.detector_error: str | None = None
-        self.device_error: str | None = None
-
-        self.total_packets = 0
-        self.tcp_packets = 0
-        self.udp_packets = 0
-        self.icmp_packets = 0
-
-        self.source_counter: Counter[str] = Counter()
-        self.port_counter: Counter[int] = Counter()
-
-        self.recent_packets: deque[dict[str, Any]] = deque(maxlen=10)
-
-        self.security_alerts: deque[Alert] = deque(maxlen=10)
-
-        # PCAP dışa aktarımı için (paket sınıfı, ham baytlar, zaman).
-        # Scapy paketinin kopyası yerine baytlar tutulur; kopyalama
-        # paket işleme süresinin yaklaşık yarısını alıyordu.
-        self.raw_packets: deque[tuple[Any, bytes, float]] = deque(
-            maxlen=self.RAW_PACKET_BUFFER_SIZE
-        )
-
-        self.device_last_updates: dict[str, float] = {}
-
-        # İşlenirken hata veren ve atlanan paket sayısı.
-        self.skipped_packets = 0
-
-        # Veritabanına kaydedilmeyi bekleyen veriler.
-        self.pending_packets: list[dict[str, Any]] = []
-        self.pending_alerts: list[Alert] = []
-
-        # (cihaz, alan adı, saat) -> ziyaret kaydı
-        self.pending_domains: dict[tuple[str, str, str], dict[str, Any]] = {}
-
-        # IP adresi -> cihaz adı kaydı
-        self.pending_hostnames: dict[str, dict[str, Any]] = {}
-
-        # IP adresi -> son görülen cihaz kaydı
-        self.pending_devices: dict[str, dict[str, Any]] = {}
-
-        # Bellek sınırı yüzünden atılan kayıt sayısı.
-        self.dropped_records = 0
-
-        self.domain_extractor = DomainExtractor()
-
-        self.recent_domains: deque[dict[str, Any]] = deque(maxlen=10)
-
-        self.last_database_flush = monotonic()
-        self.last_updated = datetime.now()
-
-        # Son paketin geldiği an (Unix zamanı); sağlık kontrolü için.
-        self.last_packet_time: float | None = None
-
-        # Öğrenilmiş cihaz trafiği yalnızca canlı yakalamada
-        # veritabanından yüklenir ve kaydedilir; kayıtlı trafiği
-        # oynatan değerlendirme veritabanına dokunmaz.
-        self.baselines_enabled = False
-        self.last_baseline_save = monotonic()
 
     def start(self) -> bool:
         """Paket yakalamayı arka planda başlatır."""
@@ -219,38 +108,6 @@ class NetworkMonitor:
             logger.exception("Packet capture could not be started")
 
             return False
-
-    def is_capture_thread_alive(self) -> bool:
-        """
-        Paket yakalama thread'inin hâlâ
-        çalışıp çalışmadığını kontrol eder.
-        """
-
-        if self.sniffer is None:
-            return False
-
-        capture_thread = getattr(self.sniffer, "thread", None)
-
-        return capture_thread is not None and capture_thread.is_alive()
-
-    def check_capture_health(self) -> None:
-        """
-        Yakalama sonradan beklenmedik şekilde
-        durduysa durumu ve hata mesajını günceller.
-        """
-
-        if not self.running or self.is_capture_thread_alive():
-            return
-
-        self.running = False
-
-        error = getattr(self.sniffer, "exception", None)
-
-        self.capture_error = "Packet capture stopped unexpectedly" + (
-            f": {error}" if error else "."
-        )
-
-        logger.error(self.capture_error)
 
     def activate_sample_mode(self, reason: str) -> None:
         """
@@ -349,35 +206,6 @@ class NetworkMonitor:
 
         # Program kapanırken bekleyen kayıtları kaydeder.
         self.flush_database(force=True)
-
-    def track_device(
-        self, source_ip: str, source_mac: str | None, seen_at: str
-    ) -> None:
-        """Yerel ağdaki kaynak cihazı kaydeder."""
-
-        if not is_local_ip(source_ip):
-            return
-
-        current_time = monotonic()
-
-        last_update = self.device_last_updates.get(source_ip, 0)
-
-        passed_time = current_time - last_update
-
-        if passed_time < self.DEVICE_UPDATE_INTERVAL:
-            return
-
-        # Veritabanına yazma işlemi yakalama thread'ini
-        # yavaşlatmasın diye burada yapılmaz; cihaz
-        # flush_database ile toplu kaydedilir.
-        with self.lock:
-            self.pending_devices[source_ip] = {
-                "ip_address": source_ip,
-                "mac_address": source_mac,
-                "seen_at": seen_at,
-            }
-
-        self.device_last_updates[source_ip] = current_time
 
     def process_packet(self, packet: Any) -> None:
         """
@@ -534,45 +362,6 @@ class NetworkMonitor:
 
             self.last_updated = captured_at
 
-        # Veritabanına yazma işlemi yakalama thread'ini
-        # yavaşlatmasın diye burada yapılmaz; app.py
-        # içindeki arka plan döngüsü her saniye kaydeder.
-
-    MAX_PENDING_DOMAINS = 5000
-
-    # Her pakette listeyi kaydırmamak için sınır bu kadar
-    # aşılınca toplu olarak kırpılır.
-    PENDING_TRIM_STEP = 500
-
-    def trim_pending_records(self, force: bool = False) -> None:
-        """
-        Bekleyen kayıtlar sınırı aşarsa en eskilerini atar.
-        self.lock tutulurken çağrılmalıdır.
-        """
-
-        for name, limit in (
-            ("pending_packets", self.MAX_PENDING_PACKETS),
-            ("pending_alerts", self.MAX_PENDING_ALERTS),
-        ):
-            records = getattr(self, name)
-            overflow = len(records) - limit
-
-            if overflow <= 0:
-                continue
-
-            if not force and overflow < self.PENDING_TRIM_STEP:
-                continue
-
-            del records[:overflow]
-
-            if self.dropped_records == 0:
-                logger.warning(
-                    "Database is not reachable; oldest pending "
-                    "records are being dropped to limit memory use"
-                )
-
-            self.dropped_records += overflow
-
     def collect_names(
         self,
         packet: Any,
@@ -692,159 +481,6 @@ class NetworkMonitor:
 
             self.pending_alerts.append(alert)
 
-    def load_baselines(self) -> None:
-        """Kaydedilmiş cihaz profillerini dedektöre yükler."""
-
-        try:
-            self.detector.baseline.load(load_device_baselines())
-
-        except Exception:
-            logger.exception("Learned device traffic could not be loaded")
-
-        self.baselines_enabled = True
-
-    def save_baselines(self, force: bool = False) -> None:
-        """Değişen cihaz profillerini belirli aralıklarla kaydeder."""
-
-        if not self.baselines_enabled:
-            return
-
-        current_time = monotonic()
-
-        if not force and (
-            current_time - self.last_baseline_save < self.BASELINE_SAVE_INTERVAL
-        ):
-            return
-
-        self.last_baseline_save = current_time
-
-        try:
-            save_device_baselines(self.detector.baseline.export_changed())
-
-        except Exception:
-            logger.exception("Learned device traffic could not be saved")
-
-    def flush_database(self, force: bool = False) -> int:
-        """
-        Bekleyen paketleri ve uyarıları
-        SQLite veritabanına toplu kaydeder.
-        """
-
-        self.save_baselines(force)
-
-        current_time = monotonic()
-
-        with self.lock:
-            should_flush = (
-                force
-                or (len(self.pending_packets) >= self.DATABASE_BATCH_SIZE)
-                or (
-                    (
-                        self.pending_packets
-                        or self.pending_alerts
-                        or self.pending_domains
-                        or self.pending_hostnames
-                        or self.pending_devices
-                    )
-                    and (
-                        current_time - self.last_database_flush
-                        >= self.DATABASE_FLUSH_INTERVAL
-                    )
-                )
-            )
-
-            if not should_flush:
-                return 0
-
-            packets_to_save = self.pending_packets
-            alerts_to_save = self.pending_alerts
-
-            domains_to_save = list(self.pending_domains.values())
-
-            hostnames_to_save = list(self.pending_hostnames.values())
-
-            devices_to_save = list(self.pending_devices.values())
-
-            self.pending_packets = []
-            self.pending_alerts = []
-            self.pending_domains = {}
-            self.pending_hostnames = {}
-            self.pending_devices = {}
-
-            self.last_database_flush = current_time
-
-        # Cihazlar paketlerden önce kaydedilir; böylece yeni
-        # cihazın ilk paketleri de paket sayısına eklenir.
-        if devices_to_save:
-            try:
-                new_devices = (
-                    find_new_devices(devices_to_save) if self.new_device_alerts else []
-                )
-
-                save_devices(devices_to_save)
-                self.device_error = None
-
-                # Uyarı yalnızca cihaz kaydedildikten sonra oluşturulur;
-                # böylece aynı cihaz için ikinci kez uyarı verilmez.
-                if new_devices:
-                    hostnames = {
-                        item["ip_address"]: item["hostname"]
-                        for item in hostnames_to_save
-                    }
-                    new_device_alerts = [
-                        create_new_device_alert(
-                            device, hostnames.get(device["ip_address"])
-                        )
-                        for device in new_devices
-                    ]
-                    alerts_to_save = alerts_to_save + new_device_alerts
-
-                    with self.lock:
-                        for alert in new_device_alerts:
-                            self.security_alerts.appendleft(alert)
-
-            except Exception as error:
-                self.device_error = str(error)
-
-                logger.exception("Device tracking failed")
-
-                # Cihaz bir sonraki güncellemede tekrar eklenir.
-                self.device_last_updates.clear()
-
-        try:
-            save_packets(packets_to_save)
-
-            if alerts_to_save:
-                save_alerts(alerts_to_save)
-
-            # Cihaz adları ve alan adları kaybolursa sorun
-            # büyük değildir; hata durumunda yeniden denenmez.
-            if hostnames_to_save:
-                save_device_hostnames(hostnames_to_save)
-
-            if domains_to_save:
-                save_domain_visits(domains_to_save)
-
-            self.database_error = None
-
-            return len(packets_to_save)
-
-        except Exception as error:
-            self.database_error = str(error)
-
-            logger.exception("Database batch write failed")
-
-            # Geçici bir veritabanı hatasında
-            # kayıtların kaybolmasını engeller.
-            with self.lock:
-                self.pending_packets = packets_to_save + self.pending_packets
-
-                self.pending_alerts = alerts_to_save + self.pending_alerts
-
-                self.trim_pending_records(force=True)
-
-            return 0
-
     def get_capture_packets(self) -> list[Any]:
         """
         PCAP dışa aktarımı için bellekteki paketleri
@@ -895,48 +531,6 @@ class NetworkMonitor:
             elif name == "trusted_ips":
                 self.detector.trusted_devices = parse_trusted_devices(value)[0]
 
-    def get_health(self) -> dict[str, Any]:
-        """Paket yakalamanın ve kayıtların durumunu döndürür."""
-
-        self.check_capture_health()
-
-        with self.lock:
-            pending_records = (
-                len(self.pending_packets)
-                + len(self.pending_alerts)
-                + len(self.pending_devices)
-                + len(self.pending_domains)
-                + len(self.pending_hostnames)
-            )
-            total_packets = self.total_packets
-
-        if self.sample_mode:
-            mode = "sample"
-        elif self.running:
-            mode = "live"
-        else:
-            mode = "unavailable"
-
-        seconds_since_last_packet = (
-            round(time() - self.last_packet_time, 1)
-            if self.last_packet_time is not None
-            else None
-        )
-
-        return {
-            "mode": mode,
-            "interface": self.interface or "default",
-            "error": self.capture_error,
-            "total_packets": total_packets,
-            "skipped_packets": self.skipped_packets,
-            "seconds_since_last_packet": seconds_since_last_packet,
-            "pending_records": pending_records,
-            "dropped_records": self.dropped_records,
-            "database_error": self.database_error,
-            "detector_error": self.detector_error,
-            "device_error": self.device_error,
-        }
-
     def get_capture_packet_count(self) -> int:
         """
         PCAP dosyasına aktarılabilecek
@@ -945,154 +539,3 @@ class NetworkMonitor:
 
         with self.lock:
             return len(self.raw_packets)
-
-    def get_summary(self) -> dict[str, Any]:
-        """Canlı dashboard verilerini oluşturur."""
-
-        self.check_capture_health()
-
-        with self.lock:
-            total_packets = self.total_packets
-
-            tcp_packets = self.tcp_packets
-
-            udp_packets = self.udp_packets
-
-            icmp_packets = self.icmp_packets
-
-            top_sources = [
-                {"ip": ip, "packets": count}
-                for ip, count in self.source_counter.most_common(5)
-            ]
-
-            top_ports = [
-                {"port": port, "packets": count}
-                for port, count in self.port_counter.most_common(5)
-            ]
-
-            recent_packets = list(self.recent_packets)
-
-            recent_domains = list(self.recent_domains)
-
-            security_alerts = list(self.security_alerts)
-
-            last_updated = self.last_updated.strftime("%Y-%m-%d %H:%M:%S")
-
-        alert_messages = []
-
-        if self.capture_error:
-            alert_messages.append(self.capture_error)
-
-        if self.database_error:
-            alert_messages.append(f"Database error: {self.database_error}")
-
-        if self.detector_error:
-            alert_messages.append(f"Detector error: {self.detector_error}")
-
-        if self.dropped_records:
-            alert_messages.append(
-                f"{self.dropped_records} records were dropped "
-                "because the database could not be written."
-            )
-
-        if self.device_error:
-            alert_messages.append(f"Device tracking error: {self.device_error}")
-
-        if self.skipped_packets:
-            alert_messages.append(
-                f"{self.skipped_packets} packets could not "
-                "be processed and were skipped. "
-                "See logs/netwatch.log for details."
-            )
-
-        for alert in security_alerts:
-            alert_messages.append(f"[{alert['severity']}] {alert['message']}")
-
-        if total_packets == 0 and not self.capture_error:
-            alert_messages.append("Waiting for network packets.")
-
-        elif total_packets > 0 and not alert_messages:
-            alert_messages.append("No suspicious activity detected.")
-
-        if self.sample_mode:
-            data_mode = "sample"
-
-        elif self.running:
-            data_mode = "live"
-
-        else:
-            data_mode = "unavailable"
-
-        return {
-            "total_packets": total_packets,
-            "tcp_packets": tcp_packets,
-            "udp_packets": udp_packets,
-            "icmp_packets": icmp_packets,
-            "skipped_packets": self.skipped_packets,
-            "alerts": alert_messages,
-            "top_sources": top_sources,
-            "top_ports": top_ports,
-            "recent_packets": recent_packets,
-            "recent_domains": recent_domains,
-            "last_updated": last_updated,
-            "data_mode": data_mode,
-            "interface": (self.interface or "default"),
-        }
-
-
-def is_icmp_packet(packet: Any) -> bool:
-    """
-    Paketin ICMP (IPv4) veya ICMPv6
-    içerip içermediğini kontrol eder.
-    """
-
-    if packet.haslayer(ICMP):
-        return True
-
-    # Scapy her ICMPv6 mesaj türü için ayrı bir
-    # katman sınıfı kullanır (ICMPv6EchoRequest vb.).
-    return any(layer.__name__.startswith("ICMPv6") for layer in packet.layers())
-
-
-# Cevap ve hata mesajı olan ICMP (IPv4) türleri: echo reply,
-# destination unreachable, source quench, redirect, time
-# exceeded, parameter problem, timestamp / info / mask reply.
-ICMP_RESPONSE_TYPES = {0, 3, 4, 5, 11, 12, 14, 16, 18}
-
-# ICMPv6'da 128'den küçük türler hata mesajıdır; 129 echo reply.
-ICMPV6_ECHO_REPLY = 129
-
-
-def is_icmp_response(packet: Any) -> bool:
-    """
-    ICMP paketinin bir cevap veya hata mesajı olup
-    olmadığını döndürür. Bunlar başka bir trafiğe
-    karşılık gönderilir ve flood kuralında sayılmaz.
-    """
-
-    if packet.haslayer(ICMP):
-        return int(packet[ICMP].type) in ICMP_RESPONSE_TYPES
-
-    for layer in packet.layers():
-        if layer.__name__.startswith("ICMPv6"):
-            icmp_type = int(packet[layer].type)
-
-            return icmp_type < 128 or icmp_type == ICMPV6_ECHO_REPLY
-
-    return False
-
-
-def get_packet_time(packet: Any) -> float:
-    """
-    Paketin yakalandığı zamanı (Unix zamanı) döndürür.
-
-    Tespit kuralları işlenme anına değil bu zamana bakar;
-    böylece yoğun anlarda geciken paketler ve kayıtlı
-    trafik (PCAP) doğru zaman aralıklarıyla değerlendirilir.
-    """
-
-    try:
-        return float(packet.time)
-
-    except (AttributeError, TypeError, ValueError):
-        return time()

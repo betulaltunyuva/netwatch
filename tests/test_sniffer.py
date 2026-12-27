@@ -30,8 +30,8 @@ class NetworkMonitorTests(unittest.TestCase):
         monitor.pending_alerts = [{"id": 3}]
 
         with (
-            patch("sniffer.save_packets") as save_packets,
-            patch("sniffer.save_alerts") as save_alerts,
+            patch("capture.records.save_packets") as save_packets,
+            patch("capture.records.save_alerts") as save_alerts,
         ):
             saved_count = monitor.flush_database(force=True)
 
@@ -234,7 +234,7 @@ class PacketProcessingTests(unittest.TestCase):
             ),
         ]
 
-        with patch("sniffer.save_devices", return_value=1):
+        with patch("capture.records.save_devices", return_value=1):
             for packet in packets:
                 monitor.process_packet(Ether(bytes(packet)))
 
@@ -261,12 +261,12 @@ class PacketProcessingTests(unittest.TestCase):
         # Kayıt fonksiyonlarının hepsi taklit edilir; test
         # gerçek data/netwatch.db dosyasına yazmamalıdır.
         with (
-            patch("sniffer.save_devices", return_value=1),
-            patch("sniffer.find_new_devices", return_value=[]),
-            patch("sniffer.save_packets"),
-            patch("sniffer.save_alerts"),
-            patch("sniffer.save_domain_visits") as save_domain_visits,
-            patch("sniffer.save_device_hostnames") as save_device_hostnames,
+            patch("capture.records.save_devices", return_value=1),
+            patch("capture.records.find_new_devices", return_value=[]),
+            patch("capture.records.save_packets"),
+            patch("capture.records.save_alerts"),
+            patch("capture.records.save_domain_visits") as save_domain_visits,
+            patch("capture.records.save_device_hostnames") as save_device_hostnames,
         ):
             monitor.flush_database(force=True)
 
@@ -290,7 +290,7 @@ class PacketProcessingTests(unittest.TestCase):
             IPv6,
         )
 
-        from sniffer import is_icmp_response
+        from capture.packets import is_icmp_response
 
         BROADCAST = "ff:ff:ff:ff:ff:ff"
 

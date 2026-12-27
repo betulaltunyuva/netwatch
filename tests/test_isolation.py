@@ -26,6 +26,7 @@ import json, logging
 import alert_manager, app, config, database, detector, device_manager
 import domain_manager, export_manager, packet_search, settings_manager, sniffer
 import channels, live, mailer, notifier, push, routes, snooze_manager, summary
+import capture.packets, capture.records, capture.state, capture.status
 import detection.arp, detection.scans, detection.volume, notification_settings, trusted_devices
 handlers = logging.getLogger("netwatch").handlers
 print(json.dumps({

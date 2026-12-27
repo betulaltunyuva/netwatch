@@ -159,7 +159,7 @@ class MonitorNewDeviceTests(unittest.TestCase):
     def test_no_alert_when_the_device_could_not_be_saved(self):
         monitor = NetworkMonitor()
 
-        with patch("sniffer.save_devices", side_effect=OSError("disk full")):
+        with patch("capture.records.save_devices", side_effect=OSError("disk full")):
             self.flush(monitor, device("192.168.1.30", "3C:22:FB:00:00:30"))
 
         self.assertEqual(self.saved_alert_types(), [])

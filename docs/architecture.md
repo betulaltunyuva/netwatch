@@ -125,7 +125,12 @@ Netwatch/
 ├── logger.py                  # Rotating log configuration
 ├── packet_search.py           # Packet search filters
 ├── settings_manager.py        # Settings page: validation, storage, defaults
-├── sniffer.py                 # Packet capture and live statistics
+├── sniffer.py                 # NetworkMonitor: captures packets and passes them to the detector
+├── capture/                   # The parts of NetworkMonitor
+│   ├── state.py               # Limits, counters and records waiting to be saved
+│   ├── records.py             # Saves waiting records to the database in batches
+│   ├── status.py              # Health status and the live dashboard summary
+│   └── packets.py             # ICMP type and packet time helpers
 ├── pyproject.toml             # Version, dependencies, Ruff, mypy and coverage settings
 ├── requirements.txt           # Exact versions to install
 ├── requirements-dev.txt       # Development tools (Ruff, mypy, coverage, pip-audit)

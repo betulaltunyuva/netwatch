@@ -269,7 +269,7 @@ class BaselineStorageTests(unittest.TestCase):
 
         # Değerlendirme ve testler start() çağırmaz; profiller
         # veritabanına yazılmaz.
-        with patch("sniffer.save_device_baselines") as save:
+        with patch("capture.records.save_device_baselines") as save:
             monitor.flush_database(force=True)
 
         save.assert_not_called()
