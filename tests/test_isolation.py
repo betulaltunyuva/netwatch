@@ -25,6 +25,7 @@ IMPORT_CHECK = """
 import json, logging
 import alert_manager, app, config, database, detector, device_manager
 import domain_manager, export_manager, packet_search, settings_manager, sniffer
+import channels, live, mailer, notifier, push, routes, snooze_manager, summary
 handlers = logging.getLogger("netwatch").handlers
 print(json.dumps({
     "database_path": None if database.DATABASE_PATH is None else str(database.DATABASE_PATH),

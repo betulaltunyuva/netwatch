@@ -87,7 +87,16 @@ Netwatch/
 │
 ├── alert_manager.py           # Alert filters and seen status
 ├── snooze_manager.py          # Alert snooze: which alerts are silenced and until when
-├── app.py                     # create_app(), routes, health check, security, sign-in, live update loop
+├── app.py                     # create_app() and run(): prepares the app, starts capture and the web server
+├── live.py                    # Every second: saves records, cleans old ones hourly, sends live updates and notifications
+├── routes/                    # Pages and API addresses, all on one Blueprint ("main")
+│   ├── common.py              # Blueprint, app services, security headers, cross-site request checks
+│   ├── account.py             # Optional password: sign-in, sign-out, requests without sign-in
+│   ├── traffic.py             # Dashboard, history, packet search, devices, domains
+│   ├── alerts.py              # Alerts, seen status, snoozes
+│   ├── settings.py            # Detection settings, retention, notification status and test buttons
+│   ├── data.py                # CSV and PCAP exports, cleanup
+│   └── health.py              # Health check for monitoring tools
 ├── notifier.py                # New important alerts to the dashboard and each notification channel
 ├── channels.py                # Email and phone channels share batching, rate limits, background sending and safe logging
 ├── mailer.py                  # Email settings, messages and SMTP sending

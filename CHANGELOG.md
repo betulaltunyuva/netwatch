@@ -23,6 +23,10 @@ All notable changes to NetWatch are listed here. The format follows
   sending, the test buttons and logging without passwords or secret addresses.
   Email code moved to `mailer.py`. A new channel only builds and sends its
   message. Behavior is unchanged.
+- **The web app is split by area**: `app.py` keeps only `create_app()` and
+  `run()`; pages and API addresses moved to the `routes/` package (traffic,
+  alerts, settings, data, health, sign-in) and the live update loop to
+  `live.py`. Addresses and behavior are unchanged.
 
 ### Fixed
 

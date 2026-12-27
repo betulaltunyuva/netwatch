@@ -346,7 +346,9 @@ More: [Domain Visibility and Device Identification](docs/domains-and-devices.md)
 
 ```text
 Netwatch/
-├── app.py                  # create_app(), routes, health check, security headers
+├── app.py                  # create_app() and run(): starts capture and the web server
+├── routes/                 # Pages and API: traffic, alerts, settings, data, health, sign-in
+├── live.py                 # Live update loop: saves records, sends updates and notifications
 ├── capture_process.py      # Runs packet capture in its own process
 ├── sniffer.py              # Packet capture and live statistics (NetworkMonitor)
 ├── detector.py             # Rule-based threat detection (ThreatDetector)

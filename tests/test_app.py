@@ -101,7 +101,9 @@ class AppRouteTests(unittest.TestCase):
             "deleted_devices": 0,
         }
 
-        with patch("app.cleanup_old_records", return_value=cleanup_result) as cleanup:
+        with patch(
+            "routes.data.cleanup_old_records", return_value=cleanup_result
+        ) as cleanup:
             response = self.client.post(
                 "/api/data/cleanup", json={"retention_days": 30}
             )
@@ -113,7 +115,7 @@ class AppRouteTests(unittest.TestCase):
         self.assertEqual(response.get_json()["deleted_packets"], 5)
 
     def test_cleanup_rejects_cross_site_requests(self):
-        with patch("app.cleanup_old_records") as cleanup:
+        with patch("routes.data.cleanup_old_records") as cleanup:
             # Başka bir sitenin gönderebileceği
             # sıradan HTML form isteği.
             form_response = self.client.post(

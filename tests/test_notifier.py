@@ -290,7 +290,8 @@ class AlertNotifierTests(unittest.TestCase):
 
 class DashboardNotificationTests(unittest.TestCase):
     def test_new_alerts_are_sent_to_the_dashboard(self):
-        from app import get_services, send_alert_notifications
+        from app import get_services
+        from live import send_alert_notifications
         from tests.support import create_test_app
 
         app = create_test_app(self)

@@ -48,7 +48,7 @@ ignore = ["E501"]
 python_version = "3.10"
 # Windows ve Linux (CI) aynı sonucu versin diye tek platform denetlenir.
 platform = "linux"
-files = ["*.py", "evaluation"]
+files = ["*.py", "routes", "evaluation"]
 exclude = ["^venv/", "^tests/"]
 check_untyped_defs = true
 # Her fonksiyonun parametre ve dönüş tipleri yazılmalıdır.
