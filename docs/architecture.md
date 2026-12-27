@@ -109,7 +109,14 @@ Netwatch/
 ├── config.py                  # All settings, read from NETWATCH_* variables
 ├── database.py                # SQLite connection, history, cleanup
 ├── migrations.py              # Versioned schema upgrades with backups
-├── detector.py                # Threat detection rules
+├── detector.py                # ThreatDetector: passes each packet to the matching rules
+├── detection/                 # The rules, combined by ThreatDetector
+│   ├── base.py                # Limits, state, settings, trusted devices, creating alerts
+│   ├── scans.py               # Port scans, network sweeps and their slow forms
+│   ├── volume.py              # SYN and ICMP floods, high DNS traffic, unusual traffic
+│   ├── arp.py                 # ARP spoofing, ARP requests as sweep probes
+│   └── helpers.py             # Alert texts, local address check
+├── trusted_devices.py         # Reads and writes the trusted device list and its rule groups
 ├── device_identity.py         # Device names, manufacturers, private MACs
 ├── device_manager.py          # Local device tracking
 ├── domain_extractor.py        # Domain names from DNS, TLS SNI, and HTTP

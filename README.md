@@ -352,6 +352,8 @@ Netwatch/
 ├── capture_process.py      # Runs packet capture in its own process
 ├── sniffer.py              # Packet capture and live statistics (NetworkMonitor)
 ├── detector.py             # Rule-based threat detection (ThreatDetector)
+├── detection/              # The rules: scans, floods and unusual traffic, ARP spoofing
+├── trusted_devices.py      # Trusted devices and the rules they may break
 ├── baseline.py             # Learns each device's usual traffic (unusual traffic alerts)
 ├── auth.py                 # Optional password, sign-in limits
 ├── snooze_manager.py       # Alert snooze: rules, expiry, matching

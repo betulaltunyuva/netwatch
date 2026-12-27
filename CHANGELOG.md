@@ -36,6 +36,10 @@ All notable changes to NetWatch are listed here. The format follows
   `run()`; pages and API addresses moved to the `routes/` package (traffic,
   alerts, settings, data, health, sign-in) and the live update loop to
   `live.py`. Addresses and behavior are unchanged.
+- **Detection rules are split by kind**: `detector.py` keeps
+  `ThreatDetector.analyze_packet()`; the rules moved to the `detection/`
+  package (scans, floods and unusual traffic, ARP) and the trusted device list
+  to `trusted_devices.py`. The evaluation report is identical before and after.
 
 ### Fixed
 
