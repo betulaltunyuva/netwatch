@@ -5,8 +5,9 @@ import unittest
 import urllib.error
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
+from channels import PUSH_INTERVAL_SECONDS
 from config import NetWatchConfig, read_push_settings
-from notifier import PUSH_INTERVAL_SECONDS, AlertNotifier
+from notifier import AlertNotifier
 from push import (
     MAX_ALERTS_PER_PUSH,
     PushSettings,
@@ -239,8 +240,8 @@ class NotifierPushTests(unittest.TestCase):
     def deliver(self):
         alerts = self.notifier.check()
 
-        if self.notifier.push_thread is not None:
-            self.notifier.push_thread.join(5)
+        if self.notifier.channels["phone"].thread is not None:
+            self.notifier.channels["phone"].thread.join(5)
 
         return alerts
 
@@ -273,7 +274,7 @@ class NotifierPushTests(unittest.TestCase):
         def fail(settings, body, headers):
             raise urllib.error.URLError(ConnectionRefusedError())
 
-        self.notifier.push_sender = fail
+        self.notifier.channels["phone"].sender = fail
         save_alert()
 
         with self.assertLogs("netwatch.notifier", "WARNING") as logs:
@@ -309,7 +310,7 @@ class NotifierPushTests(unittest.TestCase):
         def fail(settings, body, headers):
             raise urllib.error.HTTPError(NTFY.url, 404, "Not Found", {}, None)
 
-        self.notifier.push_sender = fail
+        self.notifier.channels["phone"].sender = fail
 
         with self.assertLogs("netwatch.notifier", "WARNING"):
             status, result = self.notifier.send_test_push()
@@ -332,7 +333,9 @@ class PushApiTests(unittest.TestCase):
     def test_test_notification_from_the_settings_page(self):
         client = self.make_client(push=NTFY)
         sent = []
-        self.services.notifier.push_sender = lambda *args: sent.append(args)
+        self.services.notifier.channels["phone"].sender = lambda *args: sent.append(
+            args
+        )
 
         response = client.post("/api/notifications/test-push", json={})
 
@@ -345,7 +348,9 @@ class PushApiTests(unittest.TestCase):
 
     def test_only_from_the_netwatch_page(self):
         client = self.make_client(push=NTFY)
-        self.services.notifier.push_sender = lambda *args: self.fail("must not send")
+        self.services.notifier.channels["phone"].sender = lambda *args: self.fail(
+            "must not send"
+        )
 
         self.assertEqual(
             client.post(

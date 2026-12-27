@@ -16,6 +16,20 @@ All notable changes to NetWatch are listed here. The format follows
   as a known miss with the setting that changes it. `--skip-mixed` leaves out
   this slower run.
 
+### Changed
+
+- **Notification channels share one design** (`channels.py`): email and phone
+  notifications now use the same code for batching, rate limits, background
+  sending, the test buttons and logging without passwords or secret addresses.
+  Email code moved to `mailer.py`. A new channel only builds and sends its
+  message. Behavior is unchanged.
+
+### Fixed
+
+- With a misconfigured email server as the only channel, the daily summary
+  showed as on although it had nowhere to go. It is now off, and the Settings
+  page says why.
+
 ### Documentation
 
 - Limitations explain why the dashboard uses the development web server and

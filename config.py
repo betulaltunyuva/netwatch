@@ -5,7 +5,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from notifier import DEFAULT_SEVERITY, EmailSettings, normalize_severity
+from mailer import EmailSettings
+from notifier import DEFAULT_SEVERITY, normalize_severity
 from push import PushSettings, detect_push_format
 
 # NetWatch sürümü. pyproject.toml ve CHANGELOG.md ile aynı

@@ -37,7 +37,7 @@
 <td align="center" width="20%"><h2>14 / 14</h2>attacks detected<br><sub>in labeled scenarios</sub></td>
 <td align="center" width="20%"><h2>11</h2>detection rules<br><sub>including slow scans, a learning rule and new devices</sub></td>
 <td align="center" width="20%"><h2>3</h2>domain sources<br><sub>DNS · TLS SNI · HTTP</sub></td>
-<td align="center" width="20%"><h2>303</h2>automated tests<br><sub>Python and JavaScript, ~90% coverage</sub></td>
+<td align="center" width="20%"><h2>307</h2>automated tests<br><sub>Python and JavaScript, ~90% coverage</sub></td>
 <td align="center" width="20%"><h2>0</h2>cloud services<br><sub>data stays local; email alerts are optional</sub></td>
 </tr>
 </table>
@@ -138,7 +138,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 ### 🧪 Built to last
 - **Separate capture process** that is restarted if it crashes
 - **Versioned database migrations** with a backup before every upgrade
-- **303 tests** (Python and JavaScript), about 90% coverage, and type checking with mypy
+- **307 tests** (Python and JavaScript), about 90% coverage, and type checking with mypy
 - **Measured performance:** 3,000 to 7,000 packets/s processing on a laptop, every page under 0.6 s with a million stored packets
 - **CI on every push:** formatting, lint, types, tests, coverage and a weekly dependency vulnerability scan
 - **Local-only by design:** Host checks, CSRF protection and a strict Content-Security-Policy
@@ -354,7 +354,9 @@ Netwatch/
 ├── auth.py                 # Optional password, sign-in limits
 ├── snooze_manager.py       # Alert snooze: rules, expiry, matching
 ├── summary.py              # Daily summary of the last 24 hours
-├── notifier.py             # Desktop and email notifications for new alerts
+├── notifier.py             # New alerts to the dashboard and every notification channel
+├── channels.py             # Notification channels: batching, limits, background sending
+├── mailer.py               # Email: settings, messages, SMTP
 ├── push.py                 # Phone notifications: ntfy, Discord, Slack, JSON
 ├── domain_extractor.py     # Domains from DNS, TLS SNI, and HTTP
 ├── device_identity.py      # Device names, manufacturers, private MACs
@@ -486,7 +488,7 @@ More: [all variables and the health check](docs/configuration.md)
 
 ```bash
 pip install -r requirements-dev.txt
-python -m unittest discover -s tests -v    # 284 Python tests
+python -m unittest discover -s tests -v    # 288 Python tests
 node --test tests/js/*.test.js             # 18 JavaScript tests (Node.js, no npm packages)
 ruff format --check . && ruff check .      # formatting and lint
 mypy                                       # type check

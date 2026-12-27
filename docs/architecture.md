@@ -88,7 +88,9 @@ Netwatch/
 ├── alert_manager.py           # Alert filters and seen status
 ├── snooze_manager.py          # Alert snooze: which alerts are silenced and until when
 ├── app.py                     # create_app(), routes, health check, security, sign-in, live update loop
-├── notifier.py                # New important alerts to the dashboard, by email and to the phone
+├── notifier.py                # New important alerts to the dashboard and each notification channel
+├── channels.py                # Email and phone channels share batching, rate limits, background sending and safe logging
+├── mailer.py                  # Email settings, messages and SMTP sending
 ├── summary.py                 # Daily summary: collected from the database, sent by notifier.py
 ├── push.py                    # Phone notifications: ntfy, Discord, Slack or JSON webhooks
 ├── auth.py                    # Optional password: comparison, sign-in limits, safe redirects

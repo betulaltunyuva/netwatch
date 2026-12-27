@@ -275,7 +275,7 @@ class ScheduledSummaryTests(unittest.TestCase):
         def fail(settings, body, headers):
             raise urllib.error.HTTPError(NTFY.url, 404, "Not Found", {}, None)
 
-        notifier.push_sender = fail
+        notifier.channels["phone"].sender = fail
 
         with self.assertLogs("netwatch.notifier", "WARNING"):
             status, result = notifier.send_test_summary()
@@ -304,7 +304,9 @@ class SummaryApiTests(unittest.TestCase):
         app = create_test_app(self, push=NTFY, summary_time="08:00")
         client = app.test_client()
         sent = []
-        get_services(app).notifier.push_sender = lambda *args: sent.append(args)
+        get_services(app).notifier.channels["phone"].sender = lambda *args: sent.append(
+            args
+        )
 
         self.assertEqual(
             client.post(

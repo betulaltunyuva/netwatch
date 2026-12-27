@@ -4,18 +4,16 @@ import unittest
 from unittest import mock
 
 import database
+from channels import TEST_INTERVAL_SECONDS
 from config import NetWatchConfig, read_email_settings
-from notifier import (
+from mailer import (
     MAX_ALERTS_PER_EMAIL,
-    TEST_EMAIL_INTERVAL_SECONDS,
-    AlertNotifier,
     EmailSettings,
     build_email,
     describe_email_error,
-    normalize_severity,
     send_email,
-    severities_from,
 )
+from notifier import AlertNotifier, normalize_severity, severities_from
 from tests.support import use_temporary_database
 
 SETTINGS = EmailSettings(
@@ -158,7 +156,7 @@ class EmailMessageTests(unittest.TestCase):
 
 class SmtpTests(unittest.TestCase):
     def test_starttls_then_login(self):
-        with mock.patch("notifier.smtplib.SMTP") as smtp:
+        with mock.patch("mailer.smtplib.SMTP") as smtp:
             send_email(
                 SETTINGS, build_email(SETTINGS, [EmailMessageTests.alert(None, 1)])
             )
@@ -175,7 +173,7 @@ class SmtpTests(unittest.TestCase):
             "smtp.example.com", ("me@example.com",), port=465, security="ssl"
         )
 
-        with mock.patch("notifier.smtplib.SMTP_SSL") as smtp_ssl:
+        with mock.patch("mailer.smtplib.SMTP_SSL") as smtp_ssl:
             send_email(
                 settings, build_email(settings, [EmailMessageTests.alert(None, 1)])
             )
@@ -205,8 +203,8 @@ class AlertNotifierTests(unittest.TestCase):
         return notifier
 
     def wait_for_email(self, notifier):
-        if notifier.email_thread is not None:
-            notifier.email_thread.join(5)
+        if notifier.channels["email"].thread is not None:
+            notifier.channels["email"].thread.join(5)
 
     def test_only_new_alerts_of_the_chosen_level_are_reported(self):
         save_alert()  # NetWatch açılmadan önceki uyarı bildirilmez.
@@ -255,7 +253,7 @@ class AlertNotifierTests(unittest.TestCase):
         self.wait_for_email(notifier)
 
         self.assertEqual(len(self.sent), 1)
-        self.assertEqual(len(notifier.pending_email), 2)
+        self.assertEqual(len(notifier.channels["email"].pending), 2)
 
         # ...ve dakika dolunca tek e-postada gönderilir.
         self.clock.now += 31
@@ -264,7 +262,7 @@ class AlertNotifierTests(unittest.TestCase):
 
         self.assertEqual(len(self.sent), 2)
         self.assertEqual(self.sent[1]["Subject"], "NetWatch: 2 new alerts")
-        self.assertEqual(notifier.pending_email, [])
+        self.assertEqual(notifier.channels["email"].pending, [])
 
     def test_failed_email_is_logged_without_details(self):
         def fail(settings, message):
@@ -276,7 +274,7 @@ class AlertNotifierTests(unittest.TestCase):
 
         with self.assertLogs("netwatch.notifier", level="WARNING") as logs:
             notifier.check()
-            notifier.email_thread.join(5)
+            notifier.channels["email"].thread.join(5)
 
         self.assertIn("smtp.example.com:587", logs.output[0])
         self.assertNotIn("app-password", logs.output[0])
@@ -287,7 +285,7 @@ class AlertNotifierTests(unittest.TestCase):
         save_alert()
 
         self.assertEqual(len(notifier.check()), 1)
-        self.assertIsNone(notifier.email_thread)
+        self.assertEqual(notifier.channels, {})
 
 
 class DashboardNotificationTests(unittest.TestCase):
@@ -333,7 +331,7 @@ class TestEmailTests(unittest.TestCase):
         status, result = notifier.send_test_email()
         self.assertEqual((status, result["sent"]), (429, False))
 
-        self.clock.now += TEST_EMAIL_INTERVAL_SECONDS
+        self.clock.now += TEST_INTERVAL_SECONDS
         self.assertEqual(notifier.send_test_email()[0], 200)
         self.assertEqual(len(self.sent), 2)
 
@@ -417,7 +415,9 @@ class NotificationApiTests(unittest.TestCase):
     def test_test_email_is_sent_with_the_saved_settings(self):
         client = self.make_client(email=SETTINGS)
         sent = []
-        self.services.notifier.sender = lambda settings, message: sent.append(message)
+        self.services.notifier.channels["email"].sender = lambda settings, message: (
+            sent.append(message)
+        )
 
         response = self.post_test_email(client)
 
@@ -430,8 +430,8 @@ class NotificationApiTests(unittest.TestCase):
 
     def test_test_email_only_from_the_netwatch_page(self):
         client = self.make_client(email=SETTINGS)
-        self.services.notifier.sender = lambda settings, message: self.fail(
-            "must not send"
+        self.services.notifier.channels["email"].sender = lambda settings, message: (
+            self.fail("must not send")
         )
 
         # Başka bir siteden gönderilen istek ve JSON olmayan form reddedilir.
