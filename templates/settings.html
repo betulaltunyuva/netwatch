@@ -28,7 +28,7 @@
                 <h1>NetWatch</h1>
 
                 <p class="subtitle">
-                    Detection Thresholds and Data Retention
+                    Detection, Data Retention and Notifications
                 </p>
             </div>
 
@@ -145,8 +145,9 @@
 
         </form>
 
-        <!-- Bildirimler: ortam değişkenleriyle ayarlanır; burada
-             durumu görülür ve test e-postası gönderilir. -->
+        <!-- Bildirimler: önem düzeyi, e-posta ve günlük özet buradan
+             ayarlanır. Parola ve telefon adresi gizli olduğu için
+             yalnızca ortam değişkenleriyle verilir. -->
         <div class="search-panel notification-panel">
 
             <h2>Notifications</h2>
@@ -157,6 +158,210 @@
             >
                 <li>Loading notification settings...</li>
             </ul>
+
+            <form
+                id="notification-form"
+                class="notification-form"
+                novalidate
+            >
+
+                <p
+                    id="notification-source"
+                    class="setting-meta"
+                ></p>
+
+                <div class="settings-grid">
+
+                <div class="notification-field form-group">
+                    <label for="notify-minimum_severity">Alerts to report</label>
+                    <select
+                        id="notify-minimum_severity"
+                        name="minimum_severity"
+                        aria-describedby="notify-minimum_severity-error"
+                    >
+                        <option value="CRITICAL">Critical only</option>
+                        <option value="HIGH">High and above</option>
+                        <option value="MEDIUM">Medium and above</option>
+                        <option value="LOW">All alerts</option>
+                    </select>
+                    <div
+                        id="notify-minimum_severity-error"
+                        class="setting-error"
+                        hidden
+                    ></div>
+                </div>
+
+                <div class="notification-field form-group">
+                    <label for="notify-summary_time">Daily summary time</label>
+                    <input
+                        type="time"
+                        id="notify-summary_time"
+                        name="summary_time"
+                        autocomplete="off"
+                        spellcheck="false"
+                        aria-describedby="notify-summary_time-error"
+                    >
+                    <div class="setting-meta">Leave empty to turn the daily summary off.</div>
+                    <div
+                        id="notify-summary_time-error"
+                        class="setting-error"
+                        hidden
+                    ></div>
+                </div>
+
+                <div class="notification-field form-group">
+                    <label for="notify-email_host">Email server</label>
+                    <input
+                        type="text"
+                        id="notify-email_host"
+                        name="email_host"
+                        autocomplete="off"
+                        spellcheck="false"
+                        placeholder="smtp.example.com"
+                        maxlength="253"
+                        aria-describedby="notify-email_host-error"
+                    >
+                    <div class="setting-meta">Leave empty to turn email off.</div>
+                    <div
+                        id="notify-email_host-error"
+                        class="setting-error"
+                        hidden
+                    ></div>
+                </div>
+
+                <div class="notification-field form-group">
+                    <label for="notify-email_port">Port</label>
+                    <input
+                        type="number"
+                        id="notify-email_port"
+                        name="email_port"
+                        autocomplete="off"
+                        spellcheck="false"
+                        min="1"
+                        max="65535"
+                        step="1"
+                        aria-describedby="notify-email_port-error"
+                    >
+                    <div
+                        id="notify-email_port-error"
+                        class="setting-error"
+                        hidden
+                    ></div>
+                </div>
+
+                <div class="notification-field form-group">
+                    <label for="notify-email_security">Connection security</label>
+                    <select
+                        id="notify-email_security"
+                        name="email_security"
+                        aria-describedby="notify-email_security-error"
+                    >
+                        <option value="starttls">STARTTLS (usually port 587)</option>
+                        <option value="ssl">SSL/TLS (usually port 465)</option>
+                        <option value="none">None (local mail servers only)</option>
+                    </select>
+                    <div
+                        id="notify-email_security-error"
+                        class="setting-error"
+                        hidden
+                    ></div>
+                </div>
+
+                <div class="notification-field form-group">
+                    <label for="notify-email_username">User name</label>
+                    <input
+                        type="text"
+                        id="notify-email_username"
+                        name="email_username"
+                        autocomplete="off"
+                        spellcheck="false"
+                        maxlength="254"
+                        aria-describedby="notify-email_username-error"
+                    >
+                    <div class="setting-meta">Only if the server needs sign-in.</div>
+                    <div
+                        id="notify-email_username-error"
+                        class="setting-error"
+                        hidden
+                    ></div>
+                </div>
+
+                <div class="notification-field form-group">
+                    <label for="notify-email_sender">Sender address</label>
+                    <input
+                        type="email"
+                        id="notify-email_sender"
+                        name="email_sender"
+                        autocomplete="off"
+                        spellcheck="false"
+                        placeholder="netwatch@example.com"
+                        maxlength="254"
+                        aria-describedby="notify-email_sender-error"
+                    >
+                    <div class="setting-meta">Optional; the user name or first recipient is used otherwise.</div>
+                    <div
+                        id="notify-email_sender-error"
+                        class="setting-error"
+                        hidden
+                    ></div>
+                </div>
+
+                <div class="notification-field form-group">
+                    <label for="notify-email_recipients">Send email to</label>
+                    <textarea
+                        id="notify-email_recipients"
+                        name="email_recipients"
+                        rows="3"
+                        placeholder="me@example.com"
+                        spellcheck="false"
+                        autocomplete="off"
+                        aria-describedby="notify-email_recipients-help notify-email_recipients-error"
+                    ></textarea>
+                    <div
+                        id="notify-email_recipients-help"
+                        class="setting-meta"
+                    >One address per line, at most 10.</div>
+                    <div
+                        id="notify-email_recipients-error"
+                        class="setting-error"
+                        hidden
+                    ></div>
+                </div>
+
+                </div>
+
+                <p
+                    id="notification-password"
+                    class="setting-meta"
+                ></p>
+
+                <div class="form-actions">
+
+                    <button
+                        type="submit"
+                        id="save-notifications-button"
+                        class="primary-button"
+                    >
+                        Save Notifications
+                    </button>
+
+                    <button
+                        type="button"
+                        id="reset-notifications-button"
+                        class="secondary-button"
+                    >
+                        Use Environment Variables
+                    </button>
+
+                    <span
+                        id="notification-message"
+                        class="settings-message"
+                        role="status"
+                    ></span>
+
+                </div>
+
+            </form>
 
             <div class="form-actions">
 
@@ -216,11 +421,13 @@
             </div>
 
             <p class="setting-meta">
-                Email is set up with NETWATCH_SMTP_*, phone notifications
-                with NETWATCH_PUSH_URL and the daily summary with
-                NETWATCH_SUMMARY_TIME environment variables; see
-                docs/configuration.md. Desktop notifications are turned on
-                from the Live Dashboard.
+                Saved notification settings take the place of the
+                NETWATCH_NOTIFY_SEVERITY, NETWATCH_SMTP_* and
+                NETWATCH_SUMMARY_TIME environment variables. Secrets are never
+                entered here: the email password stays in
+                NETWATCH_SMTP_PASSWORD and phone notifications are set up with
+                NETWATCH_PUSH_URL; see docs/configuration.md. Desktop
+                notifications are turned on from the Live Dashboard.
             </p>
 
         </div>

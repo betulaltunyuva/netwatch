@@ -89,9 +89,10 @@ class AlertNotifier:
         summary_time: str | None = None,
         now: Callable[[], datetime] = datetime.now,
     ) -> None:
-        self.severities = severities_from(minimum_severity)
         self.clock = clock
         self.now = now
+        self.sender = sender
+        self.push_sender = push_sender
 
         # None: henüz bakılmadı. İlk bakışta mevcut uyarılar
         # atlanır; yalnızca NetWatch açıldıktan sonrakiler bildirilir.
@@ -101,46 +102,85 @@ class AlertNotifier:
         # Ayarlıydı ama hatalı olduğu için kapatılan kanalların nedeni.
         self.problems: dict[str, str] = {}
 
-        if email is not None:
-            self.add_channel("email", email.check(), EmailChannel(email, sender, clock))
-
-        if push is not None:
-            self.add_channel(
-                "phone", push.check(), PushChannel(push, push_sender, clock)
-            )
-
-        # Günlük özet: (saat, dakika) veya None. Kanallar önce
-        # doğrulanır; hatalı ayarlı bir kanal özete sayılmaz.
-        self.summary_at: tuple[int, int] | None = None
-        self.summary_problem: str | None = None
         self.summary_sent_day: str | None = None
         self.summary_thread: threading.Thread | None = None
         self.last_test_summary_time: float | None = None
 
-        if summary_time:
-            self.summary_at = parse_summary_time(summary_time)
+        self.configure(minimum_severity, email, push, summary_time)
 
-            if self.summary_at is None:
-                self.summary_problem = (
-                    "NETWATCH_SUMMARY_TIME must be a time of day such as 08:00."
+    def configure(
+        self,
+        minimum_severity: str = DEFAULT_SEVERITY,
+        email: EmailSettings | None = None,
+        push: PushSettings | None = None,
+        summary_time: str | None = None,
+    ) -> None:
+        """
+        Ayarları uygular. Ayarlar sayfasından kaydedilince yeniden
+        başlatmadan çağrılır; bekleyen uyarılar ve sıklık sınırları
+        aynı adlı yeni kanala aktarılır, kaydetmek sınırı sıfırlamaz.
+        """
+
+        channels: dict[str, Channel] = {}
+        problems: dict[str, str] = {}
+
+        candidates: list[tuple[str, str | None, Channel]] = []
+
+        if email is not None:
+            candidates.append(
+                ("email", email.check(), EmailChannel(email, self.sender, self.clock))
+            )
+
+        if push is not None:
+            candidates.append(
+                ("phone", push.check(), PushChannel(push, self.push_sender, self.clock))
+            )
+
+        for name, problem, channel in candidates:
+            if problem:
+                logger.warning("%s are off: %s", CHANNEL_LABELS[name], problem)
+                problems[name] = problem
+                continue
+
+            old = self.channels.get(name)
+
+            if old is not None:
+                channel.pending = old.pending
+                channel.last_sent = old.last_sent
+                channel.last_test = old.last_test
+                channel.thread = old.thread
+
+            channels[name] = channel
+
+        # Günlük özet: (saat, dakika) veya None. Kanallar önce
+        # doğrulanır; hatalı ayarlı bir kanal özete sayılmaz.
+        summary_at: tuple[int, int] | None = None
+        summary_problem: str | None = None
+
+        if summary_time:
+            summary_at = parse_summary_time(summary_time)
+
+            if summary_at is None:
+                summary_problem = (
+                    "The daily summary time must be a time of day such as 08:00."
                 )
 
-            elif not self.channels:
-                self.summary_at = None
-                self.summary_problem = (
+            elif not channels:
+                summary_at = None
+                summary_problem = (
                     "The daily summary needs email or phone notifications; "
                     "set them up first."
                 )
 
-            if self.summary_problem:
-                logger.warning("The daily summary is off: %s", self.summary_problem)
+            if summary_problem:
+                logger.warning("The daily summary is off: %s", summary_problem)
 
-    def add_channel(self, name: str, problem: str | None, channel: Channel) -> None:
-        if problem:
-            logger.warning("%s are off: %s", CHANNEL_LABELS[name], problem)
-            self.problems[name] = problem
-        else:
-            self.channels[name] = channel
+        # Canlı döngü aynı anda okuyabilir; her değer tek atamayla değişir.
+        self.severities = severities_from(minimum_severity)
+        self.channels = channels
+        self.problems = problems
+        self.summary_at = summary_at
+        self.summary_problem = summary_problem
 
     @property
     def email(self) -> EmailSettings | None:

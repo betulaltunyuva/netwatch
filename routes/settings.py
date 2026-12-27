@@ -9,6 +9,12 @@ from flask.typing import ResponseReturnValue
 from werkzeug.wrappers import Response
 
 from logger import get_logger
+from notification_settings import (
+    apply_notification_settings,
+    describe_notification_settings,
+    reset_notification_form,
+    save_notification_form,
+)
 from routes.common import get_services, main, require_local_json_request
 from settings_manager import get_settings_data, reset_settings, save_settings
 
@@ -71,12 +77,69 @@ def reset_settings_api() -> Response:
 def notifications_api() -> Response:
     """Bildirim ayarlarının durumu (parola gösterilmez)."""
 
-    notifier = get_services().notifier
+    services = get_services()
 
-    if notifier is None:
+    if services.notifier is None:
         return jsonify({"minimum_severity": None, "email_enabled": False})
 
-    return jsonify(notifier.describe())
+    return jsonify(describe_notification_settings(services.notifier, services.config))
+
+
+@main.post("/api/notifications")
+def save_notifications_api() -> ResponseReturnValue:
+    """
+    Bildirim ayarlarını doğrular, kaydeder ve yeniden başlatmadan
+    uygular. Parola ve telefon adresi buradan değiştirilemez.
+    """
+
+    require_local_json_request()
+
+    services = get_services()
+
+    if services.notifier is None:
+        return jsonify(
+            {"saved": False, "errors": {"form": "Notifications are off."}}
+        ), 400
+
+    errors = save_notification_form(request.get_json(silent=True))
+
+    if errors:
+        return jsonify({"saved": False, "errors": errors}), 400
+
+    apply_notification_settings(services.notifier, services.config)
+
+    logger.info("Notification settings updated from the settings page")
+
+    return jsonify(
+        {
+            "saved": True,
+            **describe_notification_settings(services.notifier, services.config),
+        }
+    )
+
+
+@main.post("/api/notifications/reset")
+def reset_notifications_api() -> ResponseReturnValue:
+    """Sayfada kaydedilen bildirim ayarlarını siler; ortam değişkenleri geçerli olur."""
+
+    require_local_json_request()
+
+    services = get_services()
+
+    if services.notifier is None:
+        return jsonify({"reset": False}), 400
+
+    reset_notification_form()
+    apply_notification_settings(services.notifier, services.config)
+
+    logger.info("Notification settings reset to the environment variables")
+
+    return jsonify(
+        {
+            "reset": True,
+            **describe_notification_settings(services.notifier, services.config),
+        }
+    )
 
 
 @main.post("/api/notifications/test-email")

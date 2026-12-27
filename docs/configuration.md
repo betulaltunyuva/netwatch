@@ -55,6 +55,15 @@ python -c "from scapy.all import get_if_list; print(get_if_list())"
 
 New alerts of the chosen severity (default: **Critical**, `NETWATCH_NOTIFY_SEVERITY` = `LOW`, `MEDIUM`, `HIGH` or `CRITICAL`) can be reported in three ways. Alerts that existed before NetWatch started are not reported.
 
+### Settings page or environment variables
+
+The **Notifications** box on the Settings page sets the alerts to report, the email server, port, security, user name, sender, recipients and the daily summary time. **Save Notifications** applies them at once, without a restart, and they are kept in the database. Saved settings take the place of `NETWATCH_NOTIFY_SEVERITY`, `NETWATCH_SMTP_HOST`, `NETWATCH_SMTP_PORT`, `NETWATCH_SMTP_SECURITY`, `NETWATCH_SMTP_USER`, `NETWATCH_EMAIL_FROM`, `NETWATCH_EMAIL_TO` and `NETWATCH_SUMMARY_TIME`; **Use Environment Variables** deletes them and the variables count again. Wrong values are shown next to their field and nothing is saved.
+
+**Secrets are never entered on the page or saved in the database:**
+
+- The email password stays in `NETWATCH_SMTP_PASSWORD`, and it is **only sent to the server in `NETWATCH_SMTP_HOST`**. If the page names another server, NetWatch connects without the password and the page says why, so changing the server on the page cannot send the password somewhere else. To sign in to a new server, change both variables and restart NetWatch.
+- Phone notifications are set up only with `NETWATCH_PUSH_URL`, because the address itself is the secret.
+
 **Snooze** a known false alarm, such as high traffic during a nightly backup, with the **Snooze** button next to an alert on the Alerts page. Choose this alert type from this device, every alert from the device, or this alert type from every device, for 1 hour, 8 hours, 1 day or 7 days. Snoozed alerts are still recorded and listed, but they are saved as seen and send no desktop, email or phone notification. Active snoozes are listed on the Alerts page and can be ended early; snoozing also marks matching unseen alerts as seen.
 
 ### Desktop notifications
@@ -83,7 +92,7 @@ $env:NETWATCH_EMAIL_TO = "you@gmail.com"
 python app.py
 ```
 
-- **Check the settings** on the Settings page: the Notifications box shows the server and recipients (never the password), and **Send Test Email** sends a test right away. If it fails, the reason is shown, for example a rejected password (Gmail and Outlook need an app password), a wrong port for the security mode, or an unreachable server.
+- **Check the settings** on the Settings page: the Notifications box shows the server and recipients (never the password) and can change them, and **Send Test Email** sends a test right away. If it fails, the reason is shown, for example a rejected password (Gmail and Outlook need an app password), a wrong port for the security mode, or an unreachable server.
 - **At most one email per minute.** Alerts that arrive in between are sent together in the next email (up to 50 are listed), so an attack does not fill the mailbox.
 - The connection is encrypted and the server certificate is checked. A password is never sent over an unencrypted connection: with `none` and a password, email stays off and the log says why.
 - Emails are sent in the background; a slow or unreachable server does not delay the dashboard. Failures are written to the log without the password or the server's full reply.
@@ -122,7 +131,7 @@ $env:NETWATCH_PUSH_URL = "https://ntfy.sh/netwatch-k3y9f2a7c41d"
 
 ### Daily summary
 
-Set a time of day, and NetWatch sends a summary of the last 24 hours by email, phone notification or both (whichever is set up above):
+Set a time of day (here or in the **Daily summary time** field on the Settings page), and NetWatch sends a summary of the last 24 hours by email, phone notification or both (whichever is set up above):
 
 ```powershell
 $env:NETWATCH_SUMMARY_TIME = "08:00"

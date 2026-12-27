@@ -37,7 +37,7 @@
 <td align="center" width="20%"><h2>14 / 14</h2>attacks detected<br><sub>in labeled scenarios</sub></td>
 <td align="center" width="20%"><h2>11</h2>detection rules<br><sub>including slow scans, a learning rule and new devices</sub></td>
 <td align="center" width="20%"><h2>3</h2>domain sources<br><sub>DNS · TLS SNI · HTTP</sub></td>
-<td align="center" width="20%"><h2>307</h2>automated tests<br><sub>Python and JavaScript, ~90% coverage</sub></td>
+<td align="center" width="20%"><h2>324</h2>automated tests<br><sub>Python and JavaScript, ~90% coverage</sub></td>
 <td align="center" width="20%"><h2>0</h2>cloud services<br><sub>data stays local; email alerts are optional</sub></td>
 </tr>
 </table>
@@ -129,7 +129,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 - **CSV and PCAP export** of packets, alerts and domain activity, ready for spreadsheets and Wireshark
 - **Automatic cleanup** of old records, then the database file is compacted
 - **Health check** at `/api/health` for scripts and monitoring tools
-- **Desktop, email and phone notifications** for critical alerts (phone: ntfy, Discord or Slack), with test buttons
+- **Desktop, email and phone notifications** for critical alerts (phone: ntfy, Discord or Slack), with test buttons; email and summary settings can be changed on the Settings page, while passwords stay in environment variables
 - **Optional password** for computers shared with other people
 
 </td>
@@ -138,7 +138,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 ### 🧪 Built to last
 - **Separate capture process** that is restarted if it crashes
 - **Versioned database migrations** with a backup before every upgrade
-- **307 tests** (Python and JavaScript), about 90% coverage, and type checking with mypy
+- **324 tests** (Python and JavaScript), about 90% coverage, and type checking with mypy
 - **Measured performance:** 3,000 to 7,000 packets/s processing on a laptop, every page under 0.6 s with a million stored packets
 - **CI on every push:** formatting, lint, types, tests, coverage and a weekly dependency vulnerability scan
 - **Local-only by design:** Host checks, CSRF protection and a strict Content-Security-Policy
@@ -269,7 +269,7 @@ flowchart TB
 | `alerts` | Alert type, severity, message, source IP, time, and whether it has been marked as seen |
 | `devices` | Local devices with IP and MAC address, first and last seen, packet count, and name with its source (DHCP or mDNS) |
 | `domain_visits` | One row per device, domain, and hour with the source (DNS, TLS, HTTP) and the number of hits |
-| `settings` | Detection thresholds, trusted devices, and retention period saved on the Settings page |
+| `settings` | Detection thresholds, trusted devices, retention period and notification settings saved on the Settings page (never passwords), the day of the last daily summary |
 | `alert_snoozes` | Snoozed devices and alert types with the time the snooze ends |
 | `device_baselines` | How many packets each device usually sends per minute, learned for unusual traffic alerts, so learning survives a restart |
 
@@ -357,6 +357,7 @@ Netwatch/
 ├── snooze_manager.py       # Alert snooze: rules, expiry, matching
 ├── summary.py              # Daily summary of the last 24 hours
 ├── notifier.py             # New alerts to the dashboard and every notification channel
+├── notification_settings.py # Notification settings from the Settings page, secrets from the environment
 ├── channels.py             # Notification channels: batching, limits, background sending
 ├── mailer.py               # Email: settings, messages, SMTP
 ├── push.py                 # Phone notifications: ntfy, Discord, Slack, JSON
@@ -490,7 +491,7 @@ More: [all variables and the health check](docs/configuration.md)
 
 ```bash
 pip install -r requirements-dev.txt
-python -m unittest discover -s tests -v    # 288 Python tests
+python -m unittest discover -s tests -v    # 303 Python tests
 node --test tests/js/*.test.js             # 18 JavaScript tests (Node.js, no npm packages)
 ruff format --check . && ruff check .      # formatting and lint
 mypy                                       # type check
@@ -558,6 +559,7 @@ More: [Development](docs/development.md) — coverage, type hints, what the test
 - [x] One-command start on Windows, Linux and macOS
 - [x] New device alerts and slow scan detection
 - [x] Phone notifications (ntfy, Discord, Slack)
+- [x] Notification settings on the Settings page (secrets stay in environment variables)
 - [x] Alert snooze
 - [x] Start automatically at sign-in on Windows
 - [x] Daily summary by email or phone

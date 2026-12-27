@@ -64,6 +64,10 @@ class NetWatchConfig:
     notify_severity: str = DEFAULT_SEVERITY
     # None ise e-posta gönderilmez (varsayılan).
     email: EmailSettings | None = None
+    # NETWATCH_SMTP_HOST ve NETWATCH_SMTP_PASSWORD. Ayarlar sayfasından
+    # sunucu değiştirilse de parola yalnızca bu sunucuya gönderilir.
+    smtp_host: str | None = None
+    smtp_password: str | None = field(default=None, repr=False)
     # None ise telefona bildirim gönderilmez (varsayılan).
     push: PushSettings | None = None
     # Günlük özetin saati (ör. "08:00"); None ise özet gönderilmez.
@@ -116,6 +120,8 @@ class NetWatchConfig:
             environ.get("NETWATCH_NOTIFY_SEVERITY")
         )
         values["email"] = read_email_settings(environ)
+        values["smtp_host"] = environ.get("NETWATCH_SMTP_HOST", "").strip() or None
+        values["smtp_password"] = environ.get("NETWATCH_SMTP_PASSWORD") or None
         values["push"] = read_push_settings(environ)
         values["summary_time"] = (
             environ.get("NETWATCH_SUMMARY_TIME", "").strip() or None

@@ -19,6 +19,7 @@ from database import configure_database, init_database
 from live import send_network_updates
 from logger import configure_logging, get_logger
 from migrations import DatabaseVersionError, MigrationError
+from notification_settings import read_notification_settings
 from notifier import AlertNotifier
 from routes import NetWatchServices, get_services, main
 from routes.common import build_content_security_policy, is_signed_in
@@ -89,12 +90,7 @@ def create_app(
         monitor=monitor,
         detector=monitor.detector,
         socketio=socketio,
-        notifier=AlertNotifier(
-            minimum_severity=config.notify_severity,
-            email=config.email,
-            push=config.push,
-            summary_time=config.summary_time,
-        ),
+        notifier=create_notifier(config),
     )
 
     # Parola verildiyse giriş yapmamış tarayıcılar canlı
@@ -106,6 +102,33 @@ def create_app(
     app.register_blueprint(main)
 
     return app
+
+
+def create_notifier(config: NetWatchConfig) -> AlertNotifier:
+    """
+    Bildirimciyi Ayarlar sayfasında kaydedilen ayarlarla, yoksa
+    ortam değişkenleriyle hazırlar.
+    """
+
+    try:
+        settings = read_notification_settings(config)
+
+    except Exception:
+        logger.exception("Saved notification settings could not be read")
+
+        return AlertNotifier(
+            minimum_severity=config.notify_severity,
+            email=config.email,
+            push=config.push,
+            summary_time=config.summary_time,
+        )
+
+    return AlertNotifier(
+        minimum_severity=settings.minimum_severity,
+        email=settings.email,
+        push=config.push,
+        summary_time=settings.summary_time,
+    )
 
 
 def run(app: Flask) -> None:

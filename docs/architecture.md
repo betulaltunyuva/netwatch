@@ -100,6 +100,7 @@ Netwatch/
 ├── notifier.py                # New important alerts to the dashboard and each notification channel
 ├── channels.py                # Email and phone channels share batching, rate limits, background sending and safe logging
 ├── mailer.py                  # Email settings, messages and SMTP sending
+├── notification_settings.py   # Notification settings saved on the Settings page; the password only goes to NETWATCH_SMTP_HOST
 ├── summary.py                 # Daily summary: collected from the database, sent by notifier.py
 ├── push.py                    # Phone notifications: ntfy, Discord, Slack or JSON webhooks
 ├── auth.py                    # Optional password: comparison, sign-in limits, safe redirects

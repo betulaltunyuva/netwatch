@@ -239,6 +239,87 @@ test("settings: notification status is shown without secrets", () => {
 });
 
 
+test("settings: the notification form is filled and read without secrets", () => {
+    const page = loadScripts("settings.js");
+
+    const data = {
+        minimum_severity: "HIGH",
+        email_enabled: true,
+        email: {
+            server: "smtp.example.com:587",
+            security: "starttls",
+            recipients: ["me@example.com", "family@example.com"],
+            signs_in: true
+        },
+        form: {
+            minimum_severity: "HIGH",
+            summary_time: "08:00",
+            email_host: "smtp.example.com",
+            email_port: 587,
+            email_security: "starttls",
+            email_username: "me@example.com",
+            email_sender: "",
+            email_recipients: ["me@example.com", "family@example.com"]
+        },
+        source: "environment",
+        password_set: true,
+        password_host: "smtp.example.com"
+    };
+
+    page.fillNotificationForm(data);
+
+    const field = (name) => page.document.getElementById("notify-" + name);
+
+    assert.equal(field("email_port").value, "587");
+    assert.equal(field("email_recipients").value, "me@example.com\nfamily@example.com");
+    assert.match(page.document.getElementById("notification-source").textContent, /environment/);
+    assert.equal(
+        page.document.getElementById("notification-password").textContent,
+        "The email password is read from NETWATCH_SMTP_PASSWORD and sent only to smtp.example.com."
+    );
+
+    field("email_recipients").value = " me@example.com,\n\nnew@example.com ";
+    field("email_host").value = " smtp2.example.com ";
+
+    const values = page.collectNotificationValues();
+
+    assert.deepEqual([...values.email_recipients], ["me@example.com", "new@example.com"]);
+    assert.equal(values.email_host, "smtp2.example.com");
+    assert.equal(values.summary_time, "08:00");
+    assert.ok(!("password" in values));
+
+    assert.equal(
+        page.describePassword({ password_set: true, password_problem: "Only sent to smtp.example.com." }),
+        "Only sent to smtp.example.com."
+    );
+    assert.match(page.describePassword({ password_set: false }), /No email password is set/);
+});
+
+
+test("settings: notification errors are shown next to their fields", () => {
+    const page = loadScripts("settings.js");
+
+    page.showNotificationErrors({
+        email_port: "Enter a port from 1 to 65535.",
+        unknown_field: "ignored"
+    });
+
+    const port = page.document.getElementById("notify-email_port");
+    const error = page.document.getElementById("notify-email_port-error");
+
+    assert.ok(port.classList.contains("has-error"));
+    assert.equal(port.attributes["aria-invalid"], "true");
+    assert.equal(error.textContent, "Enter a port from 1 to 65535.");
+    assert.equal(error.hidden, false);
+    assert.equal(page.document.elements.has("notify-unknown_field"), false);
+
+    page.clearNotificationErrors();
+
+    assert.equal(port.classList.contains("has-error"), false);
+    assert.equal(error.hidden, true);
+});
+
+
 test("history: chart labels show the date only for long ranges", () => {
     const page = loadScripts("history.js");
 

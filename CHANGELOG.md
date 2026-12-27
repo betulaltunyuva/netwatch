@@ -16,6 +16,15 @@ All notable changes to NetWatch are listed here. The format follows
   as a known miss with the setting that changes it. `--skip-mixed` leaves out
   this slower run.
 
+- **Notification settings on the Settings page**: the alerts to report, the
+  email server, port, security, user name, sender, recipients and the daily
+  summary time can be changed and saved without a restart. Saved settings take
+  the place of the matching environment variables; **Use Environment
+  Variables** returns to them. Secrets stay out of the page and the database:
+  the email password is read from `NETWATCH_SMTP_PASSWORD` and only sent to the
+  server in `NETWATCH_SMTP_HOST`, and phone notifications are still set with
+  `NETWATCH_PUSH_URL`.
+
 ### Changed
 
 - **Notification channels share one design** (`channels.py`): email and phone

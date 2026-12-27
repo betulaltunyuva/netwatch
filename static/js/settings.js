@@ -346,6 +346,177 @@ function describeNotifications(data) {
 }
 
 
+const NOTIFICATION_FIELDS = [
+    "minimum_severity",
+    "summary_time",
+    "email_host",
+    "email_port",
+    "email_security",
+    "email_username",
+    "email_sender",
+    "email_recipients"
+];
+
+
+/*
+ * Parolanın nereden geldiğini ve hangi sunucuya gönderildiğini
+ * açıklar. Parolanın kendisi sayfaya hiç gelmez.
+ */
+function describePassword(data) {
+
+    if (data.password_problem) {
+        return data.password_problem;
+    }
+
+    if (data.password_set) {
+        return "The email password is read from NETWATCH_SMTP_PASSWORD and sent only to " +
+            (data.password_host || "the server in NETWATCH_SMTP_HOST") + ".";
+    }
+
+    return "No email password is set. If the server needs sign-in, set " +
+        "NETWATCH_SMTP_HOST and NETWATCH_SMTP_PASSWORD and restart NetWatch.";
+}
+
+
+function fillNotificationForm(data) {
+
+    NOTIFICATION_FIELDS.forEach(function (name) {
+        const value = data.form[name];
+
+        document.getElementById("notify-" + name).value =
+            Array.isArray(value) ? value.join("\n") : String(value ?? "");
+    });
+
+    document.getElementById("notification-source").textContent =
+        data.source === "saved"
+            ? "Saved on this page."
+            : "From environment variables. Saving here takes their place.";
+
+    document.getElementById("notification-password").textContent = describePassword(data);
+}
+
+
+function collectNotificationValues() {
+
+    const values = {};
+
+    NOTIFICATION_FIELDS.forEach(function (name) {
+        values[name] = document.getElementById("notify-" + name).value.trim();
+    });
+
+    values.email_recipients = values.email_recipients
+        .split(/[\s,]+/)
+        .filter(Boolean);
+
+    return values;
+}
+
+
+function clearNotificationErrors() {
+
+    NOTIFICATION_FIELDS.forEach(function (name) {
+        const input = document.getElementById("notify-" + name);
+        const error = document.getElementById("notify-" + name + "-error");
+
+        input.classList.remove("has-error");
+        input.removeAttribute("aria-invalid");
+        error.hidden = true;
+        error.textContent = "";
+    });
+}
+
+
+function showNotificationErrors(errors) {
+
+    let firstInput = null;
+
+    Object.entries(errors).forEach(function ([name, text]) {
+        if (!NOTIFICATION_FIELDS.includes(name)) {
+            return;
+        }
+
+        const input = document.getElementById("notify-" + name);
+        const error = document.getElementById("notify-" + name + "-error");
+
+        input.classList.add("has-error");
+        input.setAttribute("aria-invalid", "true");
+        error.textContent = text;
+        error.hidden = false;
+
+        firstInput = firstInput || input;
+    });
+
+    if (firstInput) {
+        firstInput.focus();
+    }
+}
+
+
+async function saveNotifications(event) {
+
+    event.preventDefault();
+
+    const button = document.getElementById("save-notifications-button");
+
+    button.disabled = true;
+    clearNotificationErrors();
+    showStatus("notification-message", "Saving...", "");
+
+    try {
+        const data = await sendSettingsRequest("/api/notifications", collectNotificationValues());
+
+        if (data.saved) {
+            renderNotifications(data);
+            showStatus("notification-message", "Notification settings saved.", "success");
+        } else {
+            showNotificationErrors(data.errors || {});
+            showStatus(
+                "notification-message",
+                (data.errors && data.errors.form) || "Check the highlighted fields.",
+                "error"
+            );
+        }
+
+    } catch (error) {
+        showStatus("notification-message", "Notification settings could not be saved.", "error");
+        console.error(error);
+
+    } finally {
+        button.disabled = false;
+    }
+}
+
+
+async function resetNotifications() {
+
+    clearNotificationErrors();
+
+    try {
+        const data = await sendSettingsRequest("/api/notifications/reset", {});
+
+        if (data.reset) {
+            renderNotifications(data);
+            showStatus("notification-message", "Environment variables are used again.", "success");
+        } else {
+            showStatus("notification-message", "Notifications are off.", "error");
+        }
+
+    } catch (error) {
+        showStatus("notification-message", "Notification settings could not be reset.", "error");
+        console.error(error);
+    }
+}
+
+
+document
+    .getElementById("notification-form")
+    .addEventListener("submit", saveNotifications);
+
+document
+    .getElementById("reset-notifications-button")
+    .addEventListener("click", resetNotifications);
+
+
 function showTestEmailMessage(text, kind) {
 
     showStatus("test-email-message", text, kind);
@@ -361,26 +532,36 @@ function showStatus(id, text, kind) {
 }
 
 
-async function loadNotifications() {
+/*
+ * Bildirim durumunu, formu ve test düğmelerini günceller.
+ */
+function renderNotifications(data) {
 
     const list = document.getElementById("notification-settings");
-    const button = document.getElementById("test-email-button");
+
+    list.replaceChildren(...describeNotifications(data).map((text) => {
+        const item = document.createElement("li");
+        item.textContent = text;
+        return item;
+    }));
+
+    if (data.form) {
+        fillNotificationForm(data);
+    }
+
+    document.getElementById("test-email-button").disabled = !data.email_enabled;
+    document.getElementById("test-push-button").disabled = !data.push_enabled;
+    document.getElementById("test-summary-button").disabled = !data.summary_enabled;
+}
+
+
+async function loadNotifications() {
 
     try {
-        const data = await fetchJson("/api/notifications");
-
-        list.replaceChildren(...describeNotifications(data).map((text) => {
-            const item = document.createElement("li");
-            item.textContent = text;
-            return item;
-        }));
-
-        button.disabled = !data.email_enabled;
-        document.getElementById("test-push-button").disabled = !data.push_enabled;
-        document.getElementById("test-summary-button").disabled = !data.summary_enabled;
+        renderNotifications(await fetchJson("/api/notifications"));
 
     } catch (error) {
-        list.replaceChildren();
+        document.getElementById("notification-settings").replaceChildren();
         showTestEmailMessage("Notification settings could not be loaded.", "error");
         console.error(error);
     }

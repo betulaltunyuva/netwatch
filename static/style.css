@@ -1217,6 +1217,17 @@ h1 {
     opacity: 0.5;
 }
 
+/* Bildirim ayarları formu, durum listesi ile test düğmeleri arasında */
+.notification-form {
+    margin: 18px 0 22px;
+    padding-top: 16px;
+    border-top: 1px solid #1e293b;
+}
+
+.notification-form .settings-grid {
+    margin-top: 12px;
+}
+
 .notification-list {
     margin: 0 0 6px;
     padding-left: 20px;
@@ -1289,7 +1300,8 @@ h1 {
     gap: 16px 24px;
 }
 
-.setting-field label {
+.setting-field label,
+.notification-field label {
     display: block;
     margin-bottom: 6px;
     color: #e2e8f0;
@@ -1342,7 +1354,10 @@ h1 {
 }
 
 .setting-field input.has-error,
-.setting-field textarea.has-error {
+.setting-field textarea.has-error,
+.notification-field input.has-error,
+.notification-field select.has-error,
+.notification-field textarea.has-error {
     border-color: #fb7185;
 }
 
