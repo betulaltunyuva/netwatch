@@ -1,6 +1,6 @@
 # Geliştirme araçları (çalıştırmak için gerekmez)
 -r requirements.txt
-ruff==0.17.7
+ruff==0.17.8
 pip-audit==2.10.1
 mypy==2.5.0
 coverage==7.16.2
