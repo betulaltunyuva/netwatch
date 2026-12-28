@@ -6,6 +6,8 @@ All notable changes to NetWatch are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-28
+
 ### Added
 
 - **IPv6 neighbor (NDP) spoofing detection**: NetWatch now warns when an IPv6
@@ -17,13 +19,15 @@ All notable changes to NetWatch are listed here. The format follows
 
 - A router answering many IPv6 devices was reported for a network sweep,
   because its answers were counted as probes.
-
 - The notification form on the Settings page showed the wrong port and
   security and left out the user name when `NETWATCH_SMTP_HOST` was set
   without `NETWATCH_EMAIL_TO`. Saving it would have stored the wrong values.
 - Automatic cleanup now runs as soon as NetWatch starts. Before, the first one
   could wait until the computer had been on for an hour, so on a computer used
-  for less than that at a time old records were never deleted.
+  for less than that at a time old records were never deleted. Records older
+  than the retention period (30 days by default) are therefore deleted at the
+  first start; to keep them, raise the period on the Settings page before
+  updating.
 
 ## [1.11.0] - 2026-12-27
 
@@ -384,7 +388,8 @@ Development before versioning, by date:
 - **2026-03-27** — First version: live packet capture with Scapy and a
   real-time dashboard.
 
-[Unreleased]: https://github.com/betulaltunyuva/Netwatch/compare/v1.11.0...HEAD
+[Unreleased]: https://github.com/betulaltunyuva/Netwatch/compare/v1.12.0...HEAD
+[1.12.0]: https://github.com/betulaltunyuva/Netwatch/compare/v1.11.0...v1.12.0
 [1.11.0]: https://github.com/betulaltunyuva/Netwatch/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/betulaltunyuva/Netwatch/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/betulaltunyuva/Netwatch/compare/v1.8.0...v1.9.0
