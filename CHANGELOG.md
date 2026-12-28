@@ -6,6 +6,12 @@ All notable changes to NetWatch are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The notification form on the Settings page showed the wrong port and
+  security and left out the user name when `NETWATCH_SMTP_HOST` was set
+  without `NETWATCH_EMAIL_TO`. Saving it would have stored the wrong values.
+
 ## [1.11.0] - 2026-12-27
 
 ### Added

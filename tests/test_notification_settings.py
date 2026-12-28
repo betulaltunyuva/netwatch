@@ -182,6 +182,42 @@ class StorageTests(unittest.TestCase):
 
         self.assertEqual(read_notification_settings(config).source, "environment")
 
+    def test_incomplete_environment_still_fills_the_form(self):
+        # Alıcı yok: e-posta kapalıdır, ama form diğer değerleri gösterir.
+        # Sayfadan yalnızca alıcı eklenip kaydedilince ayarlar doğru kalır.
+        config = NetWatchConfig.from_environment(
+            {
+                "NETWATCH_DATA_DIR": str(make_temporary_directory(self)),
+                "NETWATCH_SMTP_HOST": "smtp.example.com",
+                "NETWATCH_SMTP_SECURITY": "ssl",
+                "NETWATCH_SMTP_USER": "me@example.com",
+                "NETWATCH_SMTP_PASSWORD": "app-password",
+                "NETWATCH_EMAIL_FROM": "netwatch@example.com",
+            }
+        )
+
+        settings = read_notification_settings(config)
+
+        self.assertIsNone(settings.email)
+        self.assertEqual(settings.form["email_host"], "smtp.example.com")
+        self.assertEqual(settings.form["email_port"], 465)
+        self.assertEqual(settings.form["email_security"], "ssl")
+        self.assertEqual(settings.form["email_username"], "me@example.com")
+        self.assertEqual(settings.form["email_sender"], "netwatch@example.com")
+        self.assertNotIn("app-password", repr(config))
+
+        self.assertEqual(
+            save_notification_form(
+                {**settings.form, "email_recipients": ["me@example.com"]}
+            ),
+            {},
+        )
+
+        email = read_notification_settings(config).email
+
+        self.assertEqual((email.port, email.security), (465, "ssl"))
+        self.assertEqual(email.password, "app-password")
+
     def test_password_is_only_sent_to_the_environment_server(self):
         config = make_config(
             self, smtp_host="smtp.example.com", smtp_password="app-password"

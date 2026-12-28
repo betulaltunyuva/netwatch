@@ -64,6 +64,9 @@ class NetWatchConfig:
     notify_severity: str = DEFAULT_SEVERITY
     # None ise e-posta gönderilmez (varsayılan).
     email: EmailSettings | None = None
+    # Ortam değişkenlerindeki e-posta ayarları, sunucu veya alıcı eksik
+    # olsa bile; Ayarlar sayfasındaki form bunlarla dolar.
+    email_draft: EmailSettings | None = None
     # NETWATCH_SMTP_HOST ve NETWATCH_SMTP_PASSWORD. Ayarlar sayfasından
     # sunucu değiştirilse de parola yalnızca bu sunucuya gönderilir.
     smtp_host: str | None = None
@@ -120,6 +123,7 @@ class NetWatchConfig:
             environ.get("NETWATCH_NOTIFY_SEVERITY")
         )
         values["email"] = read_email_settings(environ)
+        values["email_draft"] = read_email_draft(environ)
         values["smtp_host"] = environ.get("NETWATCH_SMTP_HOST", "").strip() or None
         values["smtp_password"] = environ.get("NETWATCH_SMTP_PASSWORD") or None
         values["push"] = read_push_settings(environ)
@@ -157,15 +161,20 @@ def read_email_settings(environ: Mapping[str, str]) -> EmailSettings | None:
     ayarlarını okur. Sunucu veya alıcı yoksa e-posta kapalıdır.
     """
 
+    draft = read_email_draft(environ)
+
+    return draft if draft.host and draft.recipients else None
+
+
+def read_email_draft(environ: Mapping[str, str]) -> EmailSettings:
+    """E-posta değişkenlerini okur; sunucu veya alıcı boş olabilir."""
+
     host = environ.get("NETWATCH_SMTP_HOST", "").strip()
     recipients = tuple(
         address.strip()
         for address in environ.get("NETWATCH_EMAIL_TO", "").split(",")
         if address.strip()
     )
-
-    if not host or not recipients:
-        return None
 
     security = environ.get("NETWATCH_SMTP_SECURITY", "starttls").strip().lower()
     default_port = {"ssl": 465, "none": 25}.get(security, 587)

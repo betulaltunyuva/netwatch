@@ -71,7 +71,7 @@ class NotificationSettings:
 def environment_form(config: NetWatchConfig) -> dict[str, Any]:
     """Ortam değişkenlerindeki ayarlar, form değerleri olarak."""
 
-    email = config.email
+    email = config.email or config.email_draft
 
     return {
         "minimum_severity": config.notify_severity,
