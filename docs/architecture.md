@@ -114,7 +114,7 @@ Netwatch/
 │   ├── base.py                # Limits, state, settings, trusted devices, creating alerts
 │   ├── scans.py               # Port scans, network sweeps and their slow forms
 │   ├── volume.py              # SYN and ICMP floods, high DNS traffic, unusual traffic
-│   ├── arp.py                 # ARP spoofing, ARP requests as sweep probes
+│   ├── arp.py                 # ARP and IPv6 (NDP) spoofing, ARP requests as sweep probes
 │   └── helpers.py             # Alert texts, local address check
 ├── trusted_devices.py         # Reads and writes the trusted device list and its rule groups
 ├── device_identity.py         # Device names, manufacturers, private MACs

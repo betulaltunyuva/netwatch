@@ -6,7 +6,17 @@ All notable changes to NetWatch are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **IPv6 neighbor (NDP) spoofing detection**: NetWatch now warns when an IPv6
+  address, such as the router's, is announced with a different MAC address
+  within 5 minutes. Before, this was only checked for IPv4 (ARP). The
+  evaluation has two new scenarios for it.
+
 ### Fixed
+
+- A router answering many IPv6 devices was reported for a network sweep,
+  because its answers were counted as probes.
 
 - The notification form on the Settings page showed the wrong port and
   security and left out the user name when `NETWATCH_SMTP_HOST` was set

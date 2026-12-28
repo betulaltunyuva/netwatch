@@ -51,9 +51,9 @@ a fixed seed, so every run gives the same numbers.
 | nmap UDP scan (`-sU`) | Video streaming over QUIC (UDP 443) |
 | SYN flood from one source and from spoofed sources | A Windows PC joining the network |
 | ICMP ping flood, with the victim replying | A Pi-hole forwarding DNS at a busy hour |
-| ARP spoofing of the router | A BitTorrent client connecting to peers |
+| ARP spoofing of the router, and the same over IPv6 (NDP) | A BitTorrent client connecting to peers |
 | DNS tunnel / exfiltration | Uptime monitor, DHCP address reuse, speed test |
-| Host discovery with ARP (`nmap -sn`), a ping sweep (`fping -g`), and a very slow sweep | A router refreshing 35 devices with ARP |
+| Host discovery with ARP (`nmap -sn`), a ping sweep (`fping -g`), and a very slow sweep | A router refreshing 35 devices with ARP, and over IPv6 |
 | A worm trying SMB (port 445) on 100 local addresses | A smart home hub polling 15 devices |
 | A security camera joining a botnet after an hour of normal traffic | A laptop downloading a game update, a NAS uploading a backup |
 
@@ -69,7 +69,7 @@ a fixed seed, so every run gives the same numbers.
   modeled evening, not a recording.
 - Results are for the **default thresholds**. Changing them on the Settings
   page moves the balance between missed attacks and false alarms.
-- 27 scenarios are a small sample. They are chosen to cover each rule and the
+- 29 scenarios are a small sample. They are chosen to cover each rule and the
   everyday traffic most likely to trip it, not to estimate real-world rates.
 
 ## Known Misses
@@ -166,3 +166,22 @@ check counts only addresses that did not answer, and those devices answer.
 
 Packet processing speed did not change measurably (3,631 packets per second
 in a short benchmark run, within the range in [Performance](../docs/performance.md)).
+
+## IPv6 Neighbor Spoofing Rule
+
+IPv6 has no ARP. Devices announce their addresses with neighbor
+advertisements (NDP), and an attacker can announce the router's address with
+their own MAC in the same way. The new rule compares these like ARP replies.
+Advertisements without the *override* flag do not replace a known address and
+are not counted.
+
+The normal scenario added with it, a router and 35 devices refreshing each
+other's IPv6 addresses, found a false alarm that was there before: the
+router's **answers** were counted as probes, so it was reported for a
+**network sweep**. Neighbor advertisements are now treated as replies.
+
+| | Before the rule | After |
+|---|---|---|
+| Attacks detected | 14 / 15 | 15 / 15 |
+| Normal scenarios with a false alarm (default settings) | 2 / 14 | 1 / 14 |
+| Extra or wrongly attributed alerts during attacks | 0 | 0 |

@@ -15,11 +15,12 @@ NetWatch uses lightweight rule-based threat detection, plus one rule that learns
 | Slow Port Scan | 30 different TCP ports on the same device within 15 minutes, for scans too slow for the rule above (`nmap -T1`) | Medium |
 | Slow Network Sweep | 30 local addresses that did not answer, probed by one source within 10 minutes | Medium |
 | ARP Spoofing | The same IP address is announced with a different MAC address within 5 minutes | High |
+| NDP Spoofing | The IPv6 form of ARP spoofing: the same IPv6 address is announced with a different MAC address within 5 minutes (neighbor advertisements with the override flag) | High |
 | New Device | A device with a MAC address never seen on the network joins, after the device list has existed for 30 minutes | Medium (Low for private MAC addresses) |
 | Unusual Traffic | After learning a device for 60 active minutes: it sends 5 times its usual amount and at least 1,000 packets in a minute, and fewer than a quarter of them are answered | Medium |
 | Alert Cooldown | Prevents the same alert from repeating for 30 seconds | — |
 
-Both IPv4 and IPv6 traffic is analyzed (ICMPv6 is counted as ICMP). The scan rules count ports per target device, so a program that connects to many different servers (a browser, a torrent client) is not a scan. The UDP rule counts only well-known service ports, so DNS replies and other answers sent to random high ports do not trigger it. A port scan looks at many ports of one device; a network sweep looks at many devices, usually on one or a few ports, the way `nmap -sn`, `fping`, or a worm looking for open SMB shares does. Only probes count (replies do not), and only local addresses (`10.x`, `172.16–31.x`, `192.168.x`, link-local, and IPv6 unique local addresses), so a browser connecting to many websites is not a sweep. ARP address-conflict probes and announcements are ignored. Longer gaps between MAC changes are treated as normal DHCP address reassignment, not ARP spoofing. Rules use each packet's capture time, so a burst that is processed late is still judged by when it happened.
+Both IPv4 and IPv6 traffic is analyzed (ICMPv6 is counted as ICMP). The scan rules count ports per target device, so a program that connects to many different servers (a browser, a torrent client) is not a scan. The UDP rule counts only well-known service ports, so DNS replies and other answers sent to random high ports do not trigger it. A port scan looks at many ports of one device; a network sweep looks at many devices, usually on one or a few ports, the way `nmap -sn`, `fping`, or a worm looking for open SMB shares does. Only probes count (replies do not), and only local addresses (`10.x`, `172.16–31.x`, `192.168.x`, link-local, and IPv6 unique local addresses), so a browser connecting to many websites is not a sweep. ARP address-conflict probes and announcements are ignored. Longer gaps between MAC changes are treated as normal DHCP address reassignment, not ARP spoofing; `ARP_SPOOF_WINDOW` sets this time for ARP and IPv6 (NDP) alike. Rules use each packet's capture time, so a burst that is processed late is still judged by when it happened.
 
 ## Slow Scans
 
@@ -75,7 +76,7 @@ Some devices are busy by design, for example a Pi-hole that forwards every DNS q
 | `flood` | SYN Flood, ICMP Flood |
 | `traffic` | Unusual Traffic |
 
-**Trust only what the device needs.** A Pi-hole trusted for `dns` can answer any number of DNS queries, but if it is taken over and starts scanning the network, the scan is still reported. An address without rule names is trusted for all of them, as in earlier versions, so saved settings keep working; `all` means the same. ARP spoofing is checked for every device, because an attacker would impersonate exactly these. A device that is trusted for only some rules is still learned for unusual traffic.
+**Trust only what the device needs.** A Pi-hole trusted for `dns` can answer any number of DNS queries, but if it is taken over and starts scanning the network, the scan is still reported. An address without rule names is trusted for all of them, as in earlier versions, so saved settings keep working; `all` means the same. ARP and NDP spoofing are checked for every device, because an attacker would impersonate exactly these. A device that is trusted for only some rules is still learned for unusual traffic.
 
 ## Custom Thresholds
 

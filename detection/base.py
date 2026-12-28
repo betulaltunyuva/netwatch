@@ -187,7 +187,7 @@ class DetectorBase:
         # ARP spoofing kontrolü bunlar için de yapılır.
         self.trusted_devices: dict[str, frozenset[str]] = {}
 
-        # IP adresi -> (MAC adresi, son görülme zamanı)
+        # IPv4 (ARP) veya IPv6 (NDP) adresi -> (MAC adresi, son görülme)
         self.arp_table: dict[str, tuple[str, float]] = {}
 
         # Cihaz başına öğrenilmiş normal trafik.

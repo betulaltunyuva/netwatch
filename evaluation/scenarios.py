@@ -21,6 +21,13 @@ from dataclasses import dataclass
 import scapy.all  # noqa: F401  (bütün katmanları yükler)
 from scapy.layers.dns import DNS, DNSQR
 from scapy.layers.inet import ICMP, IP, TCP, UDP
+from scapy.layers.inet6 import (
+    ICMPv6ND_NA,
+    ICMPv6ND_NS,
+    ICMPv6NDOptDstLLAddr,
+    ICMPv6NDOptSrcLLAddr,
+    IPv6,
+)
 from scapy.layers.l2 import ARP, Ether
 from scapy.packet import Packet, Raw
 
@@ -29,6 +36,7 @@ START_TIME = 1_800_000_000.0
 
 ROUTER_IP = "192.168.1.1"
 ROUTER_MAC = "50:c7:bf:1a:2b:01"
+ROUTER_IPV6 = "fe80::1"
 ATTACKER_IP = "192.168.1.66"
 ATTACKER_MAC = "de:ad:be:ef:00:66"
 VICTIM_IP = "192.168.1.10"
@@ -199,6 +207,36 @@ def arp_request(src_mac: str, src_ip: str, target_ip: str, offset: float) -> Pac
     return stamp(packet, offset)
 
 
+def neighbor_solicitation(
+    src_mac: str, src_ip: str, dst_mac: str, target_ip: str, offset: float
+) -> Packet:
+    packet = (
+        Ether(src=src_mac, dst=dst_mac)
+        / IPv6(src=src_ip, dst=target_ip, hlim=255)
+        / ICMPv6ND_NS(tgt=target_ip)
+        / ICMPv6NDOptSrcLLAddr(lladdr=src_mac)
+    )
+
+    return stamp(packet, offset)
+
+
+def neighbor_advertisement(
+    ip_value: str,
+    mac_address: str,
+    offset: float,
+    dst_ip: str = "ff02::1",
+    dst_mac: str = "33:33:00:00:00:01",
+) -> Packet:
+    packet = (
+        Ether(src=mac_address, dst=dst_mac)
+        / IPv6(src=ip_value, dst=dst_ip, hlim=255)
+        / ICMPv6ND_NA(tgt=ip_value, R=0, S=int(dst_ip != "ff02::1"), O=1)
+        / ICMPv6NDOptDstLLAddr(lladdr=mac_address)
+    )
+
+    return stamp(packet, offset)
+
+
 def scan_ports(rng: random.Random, count: int) -> list[int]:
     """nmap'in sırasına benzer: önce sık portlar, sonra karışık 1-1024."""
 
@@ -334,6 +372,19 @@ def build_arp_spoofing(rng: random.Random) -> list[Packet]:
         packets.append(arp_reply(ROUTER_IP, ATTACKER_MAC, 1 + index * 2))
 
     packets.append(arp_reply(ROUTER_IP, ROUTER_MAC, 12.5))
+
+    return sorted(packets, key=lambda packet: packet.time)
+
+
+def build_ndp_spoofing(rng: random.Random) -> list[Packet]:
+    # parasite6 / ettercap benzeri: modemin IPv6 adresi saldırganın
+    # MAC adresiyle bütün cihazlara duyurulur; modem ara sıra cevap verir.
+    packets = [neighbor_advertisement(ROUTER_IPV6, ROUTER_MAC, 0)]
+
+    for index in range(15):
+        packets.append(neighbor_advertisement(ROUTER_IPV6, ATTACKER_MAC, 1 + index * 2))
+
+    packets.append(neighbor_advertisement(ROUTER_IPV6, ROUTER_MAC, 12.5))
 
     return sorted(packets, key=lambda packet: packet.time)
 
@@ -626,6 +677,40 @@ def build_router_arp_refresh(rng: random.Random) -> list[Packet]:
     return sorted(packets, key=lambda packet: packet.time)
 
 
+def build_ipv6_neighbor_refresh(rng: random.Random) -> list[Packet]:
+    # Aynı evin IPv6 tarafı: modem ve 35 cihaz birbirini yaklaşık
+    # dakikada bir NDP ile yeniler.
+    packets = []
+
+    for round_start in (0, 60, 120):
+        for index in range(35):
+            device = f"fe80::200:ff:fe00:1{index:02x}"
+            mac = f"02:00:00:00:01:{index:02x}"
+            offset = round_start + rng.uniform(0, 60)
+
+            packets.append(
+                neighbor_solicitation(ROUTER_MAC, ROUTER_IPV6, mac, device, offset)
+            )
+            packets.append(
+                neighbor_advertisement(
+                    device, mac, offset + 0.002, ROUTER_IPV6, ROUTER_MAC
+                )
+            )
+
+            offset = round_start + rng.uniform(0, 60)
+
+            packets.append(
+                neighbor_solicitation(mac, device, ROUTER_MAC, ROUTER_IPV6, offset)
+            )
+            packets.append(
+                neighbor_advertisement(
+                    ROUTER_IPV6, ROUTER_MAC, offset + 0.002, device, mac
+                )
+            )
+
+    return sorted(packets, key=lambda packet: packet.time)
+
+
 def build_smart_home_hub(rng: random.Random) -> list[Packet]:
     # Akıllı ev merkezi (ör. Home Assistant) 15 cihazın durumunu
     # 30 saniyede bir HTTP ile sorar.
@@ -779,6 +864,10 @@ SCENARIOS = [
     Scenario("arp-spoofing", "ARP spoofing of the router (arpspoof)", "attack",
              "The router's IP is announced with the attacker's MAC every 2 seconds",
              "ARP_SPOOFING", ROUTER_IP, build_arp_spoofing),
+    Scenario("ndp-spoofing", "IPv6 neighbor spoofing of the router (parasite6-like)",
+             "attack",
+             "The router's IPv6 address is announced with the attacker's MAC every 2 seconds",
+             "NDP_SPOOFING", ROUTER_IPV6, build_ndp_spoofing),
     Scenario("dns-tunnel", "DNS tunnel / data exfiltration (iodine-like)", "attack",
              "50 DNS queries per second with long random names",
              "HIGH_DNS_TRAFFIC", TV_IP, build_dns_tunnel),
@@ -836,6 +925,9 @@ SCENARIOS = [
     Scenario("cloud-backup", "NAS uploads a backup to the cloud", "benign",
              "A quiet hour, then 1,500 packets out, 750 in within a minute",
              None, None, build_cloud_backup),
+    Scenario("ipv6-neighbor-refresh", "Router and 35 devices refreshing IPv6 neighbors",
+             "benign", "Each asks the other about once a minute for 3 minutes",
+             None, None, build_ipv6_neighbor_refresh),
 ]  # fmt: skip
 
 

@@ -34,10 +34,10 @@
 
 <table align="center">
 <tr>
-<td align="center" width="20%"><h2>14 / 14</h2>attacks detected<br><sub>in labeled scenarios</sub></td>
+<td align="center" width="20%"><h2>15 / 15</h2>attacks detected<br><sub>in labeled scenarios</sub></td>
 <td align="center" width="20%"><h2>11</h2>detection rules<br><sub>including slow scans, a learning rule and new devices</sub></td>
 <td align="center" width="20%"><h2>3</h2>domain sources<br><sub>DNS · TLS SNI · HTTP</sub></td>
-<td align="center" width="20%"><h2>324</h2>automated tests<br><sub>Python and JavaScript, ~90% coverage</sub></td>
+<td align="center" width="20%"><h2>334</h2>automated tests<br><sub>Python and JavaScript, ~90% coverage</sub></td>
 <td align="center" width="20%"><h2>0</h2>cloud services<br><sub>data stays local; email alerts are optional</sub></td>
 </tr>
 </table>
@@ -111,7 +111,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 - **SYN floods**, including floods from spoofed addresses
 - **ICMP floods** (replies and errors are not counted)
 - **High DNS traffic**, a sign of tunneling or malware
-- **ARP spoofing** of the router or other devices
+- **ARP spoofing** of the router or other devices, and its IPv6 form (**NDP spoofing**)
 - **New devices** joining the network, recognized by MAC address
 - **Unusual traffic:** learns how much each device usually sends and catches, for example, a camera that joins a botnet
 - **Measured accuracy** with labeled attack and normal scenarios, and replay of your own PCAP files
@@ -138,7 +138,7 @@ Then open **http://127.0.0.1:5000**. Live capture usually needs administrator ri
 ### 🧪 Built to last
 - **Separate capture process** that is restarted if it crashes
 - **Versioned database migrations** with a backup before every upgrade
-- **324 tests** (Python and JavaScript), about 90% coverage, and type checking with mypy
+- **334 tests** (Python and JavaScript), about 90% coverage, and type checking with mypy
 - **Measured performance:** 3,000 to 7,000 packets/s processing on a laptop, every page under 0.6 s with a million stored packets
 - **CI on every push:** formatting, lint, types, tests, coverage and a weekly dependency vulnerability scan
 - **Local-only by design:** Host checks, CSRF protection and a strict Content-Security-Policy
@@ -300,17 +300,17 @@ The scan, flood, DNS and ARP rules use fixed limits. **New Device** answers the 
 
 ## 🎯 Detection Accuracy
 
-The rules are measured, not just described. The [`evaluation/`](evaluation/) folder replays 27 labeled scenarios through the same packet pipeline as live capture, using the default thresholds: attacks modeled on nmap, hping3, fping, arpspoof, an SMB worm, a DNS tunnel and a camera joining a botnet, and normal traffic such as web browsing, QUIC video, a Windows PC joining the network, BitTorrent, a speed test, a router refreshing its devices, a smart home hub, a large game download and a cloud backup.
+The rules are measured, not just described. The [`evaluation/`](evaluation/) folder replays 29 labeled scenarios through the same packet pipeline as live capture, using the default thresholds: attacks modeled on nmap, hping3, fping, arpspoof, parasite6, an SMB worm, a DNS tunnel and a camera joining a botnet, and normal traffic such as web browsing, QUIC video, a Windows PC joining the network, BitTorrent, a speed test, a router refreshing its devices, a smart home hub, a large game download and a cloud backup.
 
 | Metric | Result |
 |---|---|
-| Attacks detected | **14 / 14** |
-| Normal scenarios with a false alarm (default settings) | **1 / 13** |
+| Attacks detected | **15 / 15** |
+| Normal scenarios with a false alarm (default settings) | **1 / 14** |
 | Extra or wrongly attributed alerts during attacks | **0** |
-| Attacks detected inside busy normal traffic | **13 / 14** |
+| Attacks detected inside busy normal traffic | **14 / 15** |
 | False alarms when all normal traffic runs at once | **0** |
 
-The two very slow scans (one port every 15 seconds, one device every 3 seconds) are caught by the slow scan rules after about 7 minutes and 90 seconds, while a router refreshing 35 devices with ARP stays quiet because its devices answer; the false alarm is a Pi-hole, which goes away once it is trusted for DNS traffic only. A camera that joins a botnet after an hour of normal traffic is caught by the learning rule in 20 seconds, while a laptop downloading a game update and a NAS uploading a backup stay quiet. Real networks do not take turns, so the normal scenarios are also replayed all at once (18,711 packets over 66 minutes) with each attack inside them: there are no false alarms, and 13 of 14 attacks are caught exactly as fast as alone. The miss is the very slow host discovery, whose addresses are mostly live devices that answer, so they are not counted; a slow sweep of the whole subnet is still caught. The first measurement found five problems in the rules, which are now fixed. See the [full results](evaluation/RESULTS.md) and [how the scenarios are built and what the numbers do not mean](evaluation/README.md).
+The two very slow scans (one port every 15 seconds, one device every 3 seconds) are caught by the slow scan rules after about 7 minutes and 90 seconds, while a router refreshing 35 devices with ARP stays quiet because its devices answer; the false alarm is a Pi-hole, which goes away once it is trusted for DNS traffic only. A camera that joins a botnet after an hour of normal traffic is caught by the learning rule in 20 seconds, while a laptop downloading a game update and a NAS uploading a backup stay quiet. Real networks do not take turns, so the normal scenarios are also replayed all at once (19,131 packets over 66 minutes) with each attack inside them: there are no false alarms, and 14 of 15 attacks are caught exactly as fast as alone. The miss is the very slow host discovery, whose addresses are mostly live devices that answer, so they are not counted; a slow sweep of the whole subnet is still caught. The first measurement found five problems in the rules, which are now fixed. See the [full results](evaluation/RESULTS.md) and [how the scenarios are built and what the numbers do not mean](evaluation/README.md).
 
 ```bash
 python -m evaluation.evaluate                     # print the results
@@ -494,7 +494,7 @@ More: [all variables and the health check](docs/configuration.md)
 
 ```bash
 pip install -r requirements-dev.txt
-python -m unittest discover -s tests -v    # 303 Python tests
+python -m unittest discover -s tests -v    # 313 Python tests
 node --test tests/js/*.test.js             # 18 JavaScript tests (Node.js, no npm packages)
 ruff format --check . && ruff check .      # formatting and lint
 mypy                                       # type check
@@ -530,6 +530,7 @@ More: [Development](docs/development.md) — coverage, type hints, what the test
 - Encrypted traffic payloads are not decrypted.
 - Threat detection may produce false positives. The [measured results](evaluation/RESULTS.md) come from modeled traffic, not real captures; run `python -m evaluation.evaluate --replay` on a capture of your own network to see how it behaves there.
 - Advanced attacks may not be detected, including scans slower than the slow scan rules (fewer than 30 ports in 15 minutes, or 30 addresses in 10 minutes), sweeps that only probe addresses that answer, and sweeps of internet addresses (only local devices are counted).
+- An Apple TV or HomePod can answer for sleeping Macs with its own MAC address (Bonjour Sleep Proxy), which can look like ARP or NDP spoofing.
 - Unusual traffic alerts need an hour of learning per device and count packets, not bytes. Data theft by upload gets replies like a normal backup, so it is not reported.
 - Packet capture runs in Python with Scapy. NetWatch processed 3,000 to 7,000 packets per second on a laptop in the [performance measurement](docs/performance.md); a download that fills a 100 Mbit/s line is faster than that, so some packets are missed. It is suited to home and lab networks, not high-speed links.
 - IPv6 devices are found by their local addresses (`fe80::`, `fd00::`); their global internet addresses are not listed.

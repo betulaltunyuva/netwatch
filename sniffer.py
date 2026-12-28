@@ -12,7 +12,12 @@ from datetime import datetime
 from time import time
 from typing import Any
 
-from capture.packets import get_packet_time, is_icmp_packet, is_icmp_response
+from capture.packets import (
+    get_packet_time,
+    is_icmp_packet,
+    is_icmp_response,
+    read_neighbor_advertisement,
+)
 from capture.records import RecordWriter
 from capture.status import MonitorStatus
 from detector import ThreatDetector, parse_trusted_devices
@@ -319,6 +324,18 @@ class NetworkMonitor(RecordWriter, MonitorStatus):
                 current_time=get_packet_time(packet),
                 icmp_response=protocol == "ICMP" and is_icmp_response(packet),
             )
+
+            # IPv6'da ARP yoktur; adresler ICMPv6 ile duyurulur.
+            if protocol == "ICMP":
+                neighbor = read_neighbor_advertisement(packet)
+
+                if neighbor is not None:
+                    spoofing_alert = self.detector.analyze_neighbor_advertisement(
+                        *neighbor, current_time=get_packet_time(packet)
+                    )
+
+                    if spoofing_alert is not None:
+                        detected_alerts.append(spoofing_alert)
 
             self.detector_error = None
 

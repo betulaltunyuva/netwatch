@@ -19,7 +19,7 @@ python -m unittest discover -s tests -v
 Expected result:
 
 ```text
-Ran 303 tests
+Ran 313 tests
 
 OK
 ```
@@ -85,7 +85,7 @@ Coverage includes the code that runs in the capture child process (`concurrency 
 | Notifications | Only alerts after start and of the chosen severity, email settings from the environment, no password without encryption, password not in logs or `repr`, STARTTLS and SSL connections, one email per minute with alerts in between combined, long lists shortened, failures logged, alerts sent to the dashboard, desktop notifications only after the browser allows them, test email from the Settings page (rate limit, clear errors without the password, only from the NetWatch page) |
 | Password | Pages redirect and the API answers 401 without sign-in, health check and static files stay open, sign-in and sign-out, wrong passwords and the one-minute lock, sign-in from other sites and with `Origin: null` rejected, `HttpOnly` and `SameSite=Strict` cookie, live updates refused before sign-in, everything open without a password |
 | Benchmark | The performance script runs on a small database and reports every measurement; generated packets are in capture order |
-| Threat detection | TCP and UDP port scans (without false alarms from DNS replies or many servers), slow port scans and slow sweeps (one alert per 30 ports or addresses, answered devices not counted, fast scans not reported twice, state cleaned up), network sweeps with ARP, ICMP, TCP and UDP probes (not replies, internet or broadcast addresses, or ARP probes), SYN floods from one or spoofed sources, ICMP floods without counting replies, DNS traffic, ARP spoofing, trusted devices (all rules or only some: a Pi-hole trusted for DNS is still reported for scans), parsing and writing back trusted device rules, thresholds from environment variables, memory cleanup |
+| Threat detection | TCP and UDP port scans (without false alarms from DNS replies or many servers), slow port scans and slow sweeps (one alert per 30 ports or addresses, answered devices not counted, fast scans not reported twice, state cleaned up), network sweeps with ARP, ICMP, TCP and UDP probes (not replies, internet or broadcast addresses, or ARP probes), SYN floods from one or spoofed sources, ICMP floods without counting replies, DNS traffic, ARP spoofing, IPv6 neighbor spoofing (not for the same MAC, no override flag, packets from another network, or a change after 5 minutes), trusted devices (all rules or only some: a Pi-hole trusted for DNS is still reported for scans), parsing and writing back trusted device rules, thresholds from environment variables, memory cleanup |
 | Detection accuracy | Every evaluation scenario has its expected result, attacks raise only the expected alert, saved PCAPs replay with the same alerts; all normal traffic at once raises no alarm, and a fast attack and the known miss behave as published inside it |
 | Packet search | Port, protocol, IP and time filters, whole-minute time ranges, invalid values ignored, values passed as SQL parameters |
 | Packet capture | Sample mode, batch database writes, capture failure detection, malformed packets, IPv6 and ICMPv6 processing, ICMP replies and errors, detection by capture time, ARP alerts, collecting domains and device names |
@@ -95,6 +95,7 @@ Coverage includes the code that runs in the capture child process (`concurrency 
 | Isolation | No files opened on import, no default database, separate detector per app, configuration from environment variables |
 | Start scripts | `start.ps1` is saved so Windows PowerShell 5.1 reads it correctly, has no syntax errors, and `start.cmd` is plain ASCII; `start.sh` has Unix line endings, no syntax errors, and rejects unknown options and invalid ports. CI jobs on Windows and Ubuntu set up a clean checkout with the script, check that a second run reuses the environment, and start NetWatch. `-Install` adds a minimized sign-in shortcut with the right port and `-Uninstall` removes it (in a temporary folder, not the real Startup folder); conflicting options are refused |
 | Release | The version is the same in the code, `pyproject.toml`, and the changelog; pinned requirements match the project dependencies; CI installs tools from the requirements files |
+| Live loop and cleanup | Cleanup deletes only records older than the retention period, 0 turns it off, the period saved on the Settings page is used, it runs at start and then hourly, one failed turn does not stop live updates, new alerts reach the dashboard |
 | Settings | Saving, range validation, applying to the running detector, keeping values after restart, reset to environment or defaults, trusted device validation and storage |
 | Hardening | CSV formula injection, PCAP export without files in the project folder, batch device writes outside the capture thread, pending record limit |
 | New devices | Recognized by MAC address (an IP change is not new, a new MAC on an old IP is), quiet for the first 30 minutes, IPv4 and IPv6 of one device reported once, private MAC addresses with Low severity, name from the same batch, no alert if the device could not be saved, can be turned off |

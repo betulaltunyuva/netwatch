@@ -186,6 +186,70 @@ class PacketProcessingTests(unittest.TestCase):
         # ARP paketleri IP trafiği olarak sayılmaz.
         self.assertEqual(monitor.get_summary()["total_packets"], 0)
 
+    def advertise(
+        self, monitor, mac, seconds=0, override=1, hop_limit=255, option=True
+    ):
+        """fe80::1 adresini verilen MAC ile duyuran bir NDP paketi işler."""
+
+        from scapy.all import Ether, ICMPv6ND_NA, ICMPv6NDOptDstLLAddr, IPv6
+
+        packet = (
+            Ether(src=mac, dst="33:33:00:00:00:01")
+            / IPv6(src="fe80::1", dst="ff02::1", hlim=hop_limit)
+            / ICMPv6ND_NA(tgt="fe80::1", O=override)
+        )
+
+        if option:
+            packet = packet / ICMPv6NDOptDstLLAddr(lladdr=mac)
+
+        packet.time = 1_800_000_000 + seconds
+        monitor.process_packet(packet)
+
+    def spoofing_alerts(self, monitor):
+        self.assertEqual(monitor.skipped_packets, 0)
+        self.assertIsNone(monitor.detector_error)
+
+        return [alert["alert_type"] for alert in monitor.pending_alerts]
+
+    def test_ipv6_neighbor_spoofing_alert_is_queued(self):
+        monitor = NetworkMonitor()
+
+        self.advertise(monitor, "aa:aa:aa:aa:aa:aa")
+        self.assertEqual(self.spoofing_alerts(monitor), [])
+
+        self.advertise(monitor, "bb:bb:bb:bb:bb:bb", seconds=2)
+        self.assertEqual(self.spoofing_alerts(monitor), ["NDP_SPOOFING"])
+
+        alert = monitor.pending_alerts[0]
+
+        self.assertEqual(alert["source_ip"], "fe80::1")
+        self.assertIn("AA:AA:AA:AA:AA:AA to BB:BB:BB:BB:BB:BB", alert["message"])
+        # ARP'den farklı olarak NDP paketleri IP trafiğidir ve sayılır.
+        self.assertEqual(monitor.get_summary()["icmp_packets"], 2)
+
+    def test_harmless_neighbor_advertisements_raise_no_alert(self):
+        for name, options in (
+            ("same MAC", {"mac": "aa:aa:aa:aa:aa:aa"}),
+            ("no override flag", {"mac": "bb:bb:bb:bb:bb:bb", "override": 0}),
+            ("not from this network", {"mac": "bb:bb:bb:bb:bb:bb", "hop_limit": 64}),
+            ("no MAC in it", {"mac": "bb:bb:bb:bb:bb:bb", "option": False}),
+            ("much later", {"mac": "bb:bb:bb:bb:bb:bb", "seconds": 300}),
+        ):
+            with self.subTest(name):
+                monitor = NetworkMonitor()
+                self.advertise(monitor, "aa:aa:aa:aa:aa:aa")
+                self.advertise(monitor, **{"seconds": 2, **options})
+
+                self.assertEqual(self.spoofing_alerts(monitor), [])
+
+    def test_neighbor_advertisements_are_replies_not_probes(self):
+        from scapy.all import ICMPv6ND_NA, ICMPv6ND_NS, IPv6
+
+        from capture.packets import is_icmp_response
+
+        self.assertTrue(is_icmp_response(IPv6() / ICMPv6ND_NA()))
+        self.assertFalse(is_icmp_response(IPv6() / ICMPv6ND_NS()))
+
     def test_arp_requests_are_checked_for_network_sweeps(self):
         from scapy.all import ARP, Ether
 
