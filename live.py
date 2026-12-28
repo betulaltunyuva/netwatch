@@ -33,14 +33,19 @@ def send_network_updates(app: Flask) -> None:
     """
 
     services = get_services(app)
-    last_cleanup = 0.0
+    # None: henüz temizlenmedi. monotonic() bilgisayarın açılışından
+    # sayabildiği için 0 ile başlanırsa ilk temizlik bir saat gecikir.
+    last_cleanup: float | None = None
 
     while True:
         try:
             # Bekleyen veritabanı kayıtlarını kaydeder.
             services.monitor.flush_database()
 
-            if monotonic() - last_cleanup >= CLEANUP_INTERVAL_SECONDS:
+            if (
+                last_cleanup is None
+                or monotonic() - last_cleanup >= CLEANUP_INTERVAL_SECONDS
+            ):
                 last_cleanup = monotonic()
                 run_automatic_cleanup()
 

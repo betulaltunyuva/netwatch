@@ -11,6 +11,9 @@ All notable changes to NetWatch are listed here. The format follows
 - The notification form on the Settings page showed the wrong port and
   security and left out the user name when `NETWATCH_SMTP_HOST` was set
   without `NETWATCH_EMAIL_TO`. Saving it would have stored the wrong values.
+- Automatic cleanup now runs as soon as NetWatch starts. Before, the first one
+  could wait until the computer had been on for an hour, so on a computer used
+  for less than that at a time old records were never deleted.
 
 ## [1.11.0] - 2026-12-27
 
